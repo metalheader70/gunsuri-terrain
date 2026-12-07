@@ -1,0 +1,297 @@
+{
+  "title": "군수리사지 B-2 · 백제 최후 사용면",
+  "lat": 36.267044,
+  "lon": 126.91017,
+  "halfKm": 1.05,
+  "duration": 72.0,
+  "showPlaceSign": false,
+  "captionStyle": "holo3d",
+  "captionHardCutOut": false,
+  "todayLabel": false,
+  "fadeOutSec": 1.8,
+  "timelineYears": [
+    538,
+    600,
+    1910,
+    1915,
+    1934,
+    1947,
+    1966,
+    1994
+  ],
+  "historicalMaps": [
+    {
+      "t": 0,
+      "file": "layers/historical/01_paleo_plaster.webp",
+      "label": "고지형",
+      "title": "백제 고지형 등고선도 (10 cm 기반)",
+      "yearNum": 538,
+      "morphKind": "plaster",
+      "fadeDur": 0,
+      "isModern": false
+    },
+    {
+      "t": 11,
+      "file": "layers/historical/02_delta_fill.webp",
+      "label": "ΔZ",
+      "title": "단계별 성토 변화도 (ΔZ)",
+      "yearNum": 600,
+      "morphKind": "delta",
+      "fadeDur": 1.4,
+      "isModern": false
+    },
+    {
+      "t": 22,
+      "file": "layers/historical/03_hist_1910_topo.webp",
+      "label": "1910",
+      "title": "1910 측도 1:50,000 근대지형도 (2차 약측도)",
+      "yearNum": 1910,
+      "fadeDur": 1.6,
+      "isModern": false
+    },
+    {
+      "t": 32,
+      "file": "layers/historical/04_hist_1915_topo.webp",
+      "label": "1915",
+      "title": "1915 측도 1:50,000 근대지형도 (3차 정밀)",
+      "yearNum": 1915,
+      "fadeDur": 1.6,
+      "isModern": false
+    },
+    {
+      "t": 42,
+      "file": "layers/historical/05_hist_1934_topo.webp",
+      "label": "1934",
+      "title": "1934 수정 1:50,000 근대지형도",
+      "yearNum": 1934,
+      "fadeDur": 1.6,
+      "isModern": false
+    },
+    {
+      "t": 48,
+      "file": "layers/historical/06_hist_1947_ams_topo.webp",
+      "label": "47지도",
+      "title": "1947 미 육군 AMS 1:50,000 부여 지형도 (6522 I)",
+      "yearNum": 1946,
+      "fadeDur": 1.6,
+      "isModern": false
+    },
+    {
+      "t": 56,
+      "file": "layers/historical/07_hist_1947_ortho.webp",
+      "label": "47항공",
+      "title": "1947 항공 정사영상 (남쪽 직선 제방 축조 전)",
+      "yearNum": 1947,
+      "fadeDur": 1.6,
+      "isModern": false
+    },
+    {
+      "t": 64,
+      "file": "layers/historical/08_hist_1966_ortho.webp",
+      "label": "1966",
+      "title": "1966 항공 정사영상 (제방 축조·궁남지 복원)",
+      "yearNum": 1966,
+      "fadeDur": 1.6,
+      "isModern": false
+    },
+    {
+      "t": 71,
+      "file": "layers/historical/09_hist_1994_ortho.webp",
+      "label": "1994",
+      "title": "1994 정사영상 (경지정리 후)",
+      "yearNum": 1994,
+      "fadeDur": 1.8,
+      "isModern": false
+    }
+  ],
+  "yearKeys": [
+    [
+      0,
+      538
+    ],
+    [
+      11,
+      600
+    ],
+    [
+      22,
+      1910
+    ],
+    [
+      32,
+      1915
+    ],
+    [
+      42,
+      1934
+    ],
+    [
+      48,
+      1946
+    ],
+    [
+      56,
+      1947
+    ],
+    [
+      64,
+      1966
+    ],
+    [
+      71,
+      1994
+    ],
+    [
+      72.0,
+      1994
+    ]
+  ],
+  "historicalEvents": [
+    {
+      "year": "600:",
+      "name": "화지산 유적 (R130·R134·R154)",
+      "caption": "화지산 유적에서 B-1 대비 +0.78~1.13 m 추가 성토가 확인됩니다.",
+      "xKm": 0.499,
+      "zKm": -0.392,
+      "era": "ΔZ",
+      "azim": -24
+    },
+    {
+      "year": "610:",
+      "name": "동남리 62번지 (R007)",
+      "caption": "동남리 62번지가 +0.96 m 증축 성토되어 EL 6.6 m에 이릅니다.",
+      "xKm": 0.872,
+      "zKm": -0.528,
+      "era": "ΔZ",
+      "azim": -18
+    },
+    {
+      "year": "620:",
+      "name": "동남리 49-2 유적 (R149)",
+      "caption": "동남리 49-2 유적이 +0.82 m 추가 성토로 지반을 높입니다.",
+      "xKm": 0.791,
+      "zKm": -0.587,
+      "era": "ΔZ",
+      "azim": -14
+    },
+    {
+      "year": "630:",
+      "name": "동남리 307-13 (R051)",
+      "caption": "동남리 307-13 일대가 +0.42 m 2차 성토로 확장됩니다.",
+      "xKm": 0.526,
+      "zKm": -0.631,
+      "era": "ΔZ",
+      "azim": -20
+    },
+    {
+      "year": "640:",
+      "name": "왕포리 79-1 유적 (R131)",
+      "caption": "왕포리 79-1이 1·2차 누적 +0.60 m 성토로 저지대를 극복합니다.",
+      "xKm": 0.771,
+      "zKm": 0.112,
+      "era": "ΔZ",
+      "azim": 18
+    },
+    {
+      "year": "650:",
+      "name": "군수리사지 7차 조사구",
+      "caption": "군수리사지 7차 구역에서 후기 절단·재정비 흔적이 관찰됩니다.",
+      "xKm": -0.081,
+      "zKm": -0.186,
+      "era": "고지형",
+      "azim": -16
+    }
+  ],
+  "explorePlaces": [
+    {
+      "year": "600:",
+      "name": "화지산 유적 (R130·R134·R154)",
+      "caption": "화지산 유적에서 B-1 대비 +0.78~1.13 m 추가 성토가 확인됩니다.",
+      "xKm": 0.499,
+      "zKm": -0.392,
+      "era": "ΔZ",
+      "azim": -24
+    },
+    {
+      "year": "610:",
+      "name": "동남리 62번지 (R007)",
+      "caption": "동남리 62번지가 +0.96 m 증축 성토되어 EL 6.6 m에 이릅니다.",
+      "xKm": 0.872,
+      "zKm": -0.528,
+      "era": "ΔZ",
+      "azim": -18
+    },
+    {
+      "year": "620:",
+      "name": "동남리 49-2 유적 (R149)",
+      "caption": "동남리 49-2 유적이 +0.82 m 추가 성토로 지반을 높입니다.",
+      "xKm": 0.791,
+      "zKm": -0.587,
+      "era": "ΔZ",
+      "azim": -14
+    },
+    {
+      "year": "630:",
+      "name": "동남리 307-13 (R051)",
+      "caption": "동남리 307-13 일대가 +0.42 m 2차 성토로 확장됩니다.",
+      "xKm": 0.526,
+      "zKm": -0.631,
+      "era": "ΔZ",
+      "azim": -20
+    },
+    {
+      "year": "640:",
+      "name": "왕포리 79-1 유적 (R131)",
+      "caption": "왕포리 79-1이 1·2차 누적 +0.60 m 성토로 저지대를 극복합니다.",
+      "xKm": 0.771,
+      "zKm": 0.112,
+      "era": "ΔZ",
+      "azim": 18
+    },
+    {
+      "year": "650:",
+      "name": "군수리사지 7차 조사구",
+      "caption": "군수리사지 7차 구역에서 후기 절단·재정비 흔적이 관찰됩니다.",
+      "xKm": -0.081,
+      "zKm": -0.186,
+      "era": "고지형",
+      "azim": -16
+    },
+    {
+      "year": "655:",
+      "name": "화지산 백제과원 (R151)",
+      "caption": "화지산 백제과원 일대 최후 사용면이 EL 12.0 m에 형성됩니다.",
+      "xKm": 0.444,
+      "zKm": -0.526,
+      "era": "ΔZ",
+      "azim": -22
+    },
+    {
+      "year": "1915:",
+      "name": "군수리 서측 경작유적 (R005)",
+      "caption": "서측 R005 1~4경작층 누적이 1915 지형도 충적평야와 겹칩니다.",
+      "xKm": -0.943,
+      "zKm": -0.722,
+      "era": "1915",
+      "azim": 22
+    },
+    {
+      "year": "1947:",
+      "name": "남부 충적 저습지 분지",
+      "caption": "1947년 항공사진에서 남쪽 직선 제방 이전의 자연 물길이 드러납니다.",
+      "xKm": -0.278,
+      "zKm": 0.63,
+      "era": "47항공",
+      "azim": 14
+    },
+    {
+      "year": "1994:",
+      "name": "군수리사지 중심 구릉대지",
+      "caption": "최후 백제면은 현재 지표보다 평균 1.97 m 아래에 놓입니다.",
+      "xKm": -0.16,
+      "zKm": -0.242,
+      "era": "1994",
+      "azim": -15
+    }
+  ]
+}

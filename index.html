@@ -1,0 +1,2792 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23242220'/%3E%3Cpath d='M6 22 L13 11 L19 17 L23 13 L26 22 Z' fill='%23EFECE4'/%3E%3C/svg%3E" />
+<title>Paper Terrain — 3D Historical Map Explorer</title>
+<style>
+  @font-face { font-family: 'GS'; src: url('./fonts/GoogleSans-Medium.ttf') format('truetype'); font-weight: 500; }
+  @font-face { font-family: 'GSM'; src: url('./fonts/GoogleSansMono-Medium.ttf') format('truetype'); font-weight: 500; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #101010; font-family: 'GS', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', -apple-system, sans-serif; color: #F5F2EC; user-select: none; }
+
+  .app { display: flex; flex-direction: column; width: 100vw; height: 100vh; height: 100dvh; overflow: hidden; }
+  .viewport { flex: 1; min-width: 0; min-height: 0; position: relative; background: #B8B5AF; overflow: hidden; }
+  .viewport.studio-matte { background: #0E0D0C; }
+  #glCanvas { width: 100%; height: 100%; display: block; cursor: grab; }
+  .viewport.studio-matte #glCanvas { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); box-shadow: 0 0 0 1px rgba(255,255,255,0.18), 0 18px 60px rgba(0,0,0,0.65); }
+  #glCanvas:active { cursor: grabbing; }
+
+  .glass { background: rgba(16, 15, 14, 0.74); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid rgba(255,255,255,0.12); border-radius: 6px; }
+  .ico { width: 16px; height: 16px; display: inline-block; flex-shrink: 0; fill: currentColor; }
+  .ico-sm { width: 14px; height: 14px; }
+  button { background: transparent; color: #E2DDD4; border: 1px solid rgba(255,255,255,0.11); border-radius: 5px; padding: 5px 10px; font: inherit; font-size: 11.5px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; transition: background 0.13s, border-color 0.13s, color 0.13s; }
+  button:hover { background: rgba(255,255,255,0.09); color: #FFF; }
+  button.icon-btn { padding: 0; width: 28px; height: 28px; border-color: transparent; color: #B8B2A8; }
+  button.icon-btn:hover { background: rgba(255,255,255,0.09); color: #FFF; }
+  button.bare { border-color: transparent; padding: 4px 8px; color: #B8B2A8; }
+  button.bare:hover { background: rgba(255,255,255,0.08); color: #FFF; }
+
+  /* Quiet viewport-corner chrome (Unified Swiss Editorial Breadcrumb — zero-jump between Home & Place!) */
+  .top-left { position: absolute; top: 21px; left: 22px; z-index: 30; }
+  .nav-pill { display: inline-flex; align-items: center; gap: 10px; background: transparent; border: 0; padding: 0; }
+  .brand-mark { font-family: 'GSM', monospace; font-size: 12px; letter-spacing: 0.10em; text-transform: uppercase; text-decoration: none; color: rgba(24, 22, 20, 0.54); padding: 3px 0; border-bottom: 1px solid transparent; transition: color 0.16s, border-color 0.16s; white-space: nowrap; line-height: 1.2; }
+  .brand-mark:hover { color: #0E0D0C; border-bottom-color: rgba(16, 15, 14, 0.85); }
+  .nav-pill.on-home .brand-mark { color: rgba(24, 22, 20, 0.72); }
+  .nav-pill.on-home .brand-mark:hover { color: #0E0D0C; border-bottom-color: rgba(16, 15, 14, 0.85); }
+  .nav-sep { font-family: 'GSM', monospace; font-size: 12px; color: rgba(24, 22, 20, 0.28); user-select: none; line-height: 1.2; }
+  .viewport.studio-matte .brand-mark { color: rgba(245, 242, 236, 0.56); }
+  .viewport.studio-matte .brand-mark:hover { color: #FFF; border-bottom-color: rgba(245, 242, 236, 0.45); }
+  .viewport.studio-matte .nav-sep { color: rgba(245, 242, 236, 0.28); }
+  .studio-back-pill { display: none; align-items: center; gap: 10px; }
+  .studio-back-pill.show { display: inline-flex; }
+  .studio-back-btn { border: 0; border-radius: 0; padding: 3px 0; font-family: 'GSM', monospace; font-size: 12px; letter-spacing: 0.10em; text-transform: uppercase; gap: 6px; color: rgba(245, 242, 236, 0.88); background: transparent; border-bottom: 1px solid rgba(245, 242, 236, 0.34); line-height: 1.2; transition: color 0.14s, border-color 0.14s; }
+  .studio-back-btn:hover { background: transparent; color: #FFF; border-bottom-color: rgba(255, 255, 255, 0.88); }
+  .studio-mode-lbl { font-family: 'GSM', monospace; font-size: 12px; letter-spacing: 0.10em; text-transform: uppercase; color: rgba(245, 242, 236, 0.44); line-height: 1.2; }
+  .top-right { position: absolute; top: 16px; right: 16px; z-index: 30; display: flex; align-items: center; gap: 6px; }
+  .top-right .icon-btn { color: #E2DDD4; }
+  .studio-console-slot { display: inline-flex; align-items: center; gap: 6px; }
+  .studio-toggle-btn { height: 32px; padding: 0 11px; font-family: 'GSM', monospace; font-size: 11px; letter-spacing: 0.04em; color: #E2DDD4; border: 1px solid rgba(255,255,255,0.12); }
+  .studio-toggle-btn:hover { color: #FFF; background: rgba(255,255,255,0.10); }
+
+  /* Integrated Underlined Editorial City Selector (unified GSM monospace) */
+  .city-wrap { position: relative; }
+  .city-btn { border: 0; border-radius: 0; padding: 3px 0; font-family: 'GSM', monospace; font-size: 12px; letter-spacing: 0.10em; text-transform: uppercase; gap: 5px; color: rgba(20, 18, 16, 0.90); background: transparent; border-bottom: 1px solid rgba(24, 22, 20, 0.34); line-height: 1.2; transition: color 0.14s, border-color 0.14s; }
+  .city-btn:hover { background: transparent; color: #0E0D0C; border-bottom-color: rgba(16, 15, 14, 0.82); }
+  .nav-pill.on-home .city-btn { color: rgba(24, 22, 20, 0.46); border-bottom-color: rgba(24, 22, 20, 0.22); }
+  .nav-pill.on-home .city-btn:hover { color: rgba(16, 15, 14, 0.92); border-bottom-color: rgba(16, 15, 14, 0.72); }
+  .city-btn.static { cursor: default; border-bottom-color: transparent; }
+  .city-btn.static:hover { border-bottom-color: transparent; }
+  .viewport.studio-matte .city-btn { color: #F5F2EC; border-bottom-color: rgba(245, 242, 236, 0.36); }
+  .viewport.studio-matte .city-btn:hover { color: #FFF; border-bottom-color: rgba(255, 255, 255, 0.85); }
+  .city-menu { position: absolute; top: calc(100% + 10px); left: 0; min-width: 220px; max-height: min(65dvh, 460px); overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 4px; display: none; flex-direction: column; gap: 2px; box-shadow: 0 12px 32px rgba(0,0,0,0.45); }
+  .city-menu.open { display: flex; }
+  .city-item { width: 100%; justify-content: space-between; border: 0; border-radius: 4px; padding: 7px 10px; font-size: 13px; color: #CBC5BB; text-align: left; }
+  .city-item:hover { background: rgba(255,255,255,0.09); color: #FFF; }
+  .city-item.active { background: rgba(255,255,255,0.12); color: #FFF; }
+  .city-item .chk { width: 6px; height: 6px; border-radius: 50%; background: #DA623E; }
+
+  .seg { display: inline-flex; align-items: center; gap: 2px; padding: 3px; }
+  .seg-btn { border: 0; border-radius: 4px; padding: 5px 10px; font-size: 11.5px; color: #B8B2A8; background: transparent; gap: 5px; }
+  .seg-btn:hover { color: #FFF; background: rgba(255,255,255,0.06); }
+  .seg-btn.active { background: #F5F2EC; color: #121212; }
+
+  /* Unified Bottom Horizontal Map + Event Dot Timeline */
+  .horizon-dock { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 25; width: min(92vw, 960px); min-height: 54px; padding: 0 14px 0 0; border: 0; border-radius: 6px; background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: 0 8px 28px rgba(0,0,0,0.24); display: flex; align-items: center; gap: 14px; }
+  .horizon-dock::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: 6px; background: rgba(16, 15, 14, 0.76); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); pointer-events: none; }
+  .viewport.studio-matte .horizon-dock::before { border: 1px solid rgba(255,255,255,0.14); }
+  .horizon-dock.hidden { display: none; }
+  .tour-btn { width: 52px; height: 54px; flex-shrink: 0; padding: 0; border: 0; border-right: 1px solid rgba(255,255,255,0.10); border-radius: 6px 0 0 6px; background: transparent; color: #F5F2EC; }
+  .tour-btn:hover { background: rgba(255,255,255,0.10); color: #FFF; }
+  .tour-btn.playing { background: transparent; color: #FFF; }
+  .tour-btn.playing:hover { background: rgba(255,255,255,0.10); color: #FFF; }
+  .tour-btn .ico { width: 22px; height: 22px; }
+  .dock-transport { display: inline-flex; align-items: center; flex-shrink: 0; }
+  .rewind-btn { width: 44px; height: 54px; flex-shrink: 0; padding: 0; border: 0; border-right: 1px solid rgba(255,255,255,0.10); border-radius: 0; background: transparent; color: #CFC9BF; }
+  .rewind-btn:hover { background: rgba(255,255,255,0.10); color: #FFF; }
+  .rewind-btn .ico { width: 18px; height: 18px; }
+  .dock-tc { font-family: 'GSM', monospace; font-size: 11px; color: #9A958E; flex-shrink: 0; white-space: nowrap; font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
+  .dock-tc .tc-cur { color: #EAE5DC; }
+  .horizon-rail-wrap { position: relative; flex: 1; min-width: 0; height: 34px; display: flex; align-items: center; cursor: pointer; }
+  .rail-line { position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: rgba(255,255,255,0.22); pointer-events: none; }
+  .rail-pre { position: absolute; left: 0; top: 50%; height: 0; border-top: 1px dashed rgba(255,255,255,0.28); pointer-events: none; }
+  .rail-playhead { position: absolute; top: 4px; bottom: 4px; width: 1.5px; background: #FFF; pointer-events: none; z-index: 6; opacity: 0; transition: opacity 0.16s; }
+  .rail-playhead.show { opacity: 1; }
+  .rail-playhead::before { content: ''; position: absolute; top: -2px; left: -3.5px; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid #FFF; }
+
+  .map-node { position: absolute; top: 50%; transform: translate(-50%, -50%); z-index: 4; font-family: 'GSM', 'GS', 'Malgun Gothic', monospace; font-size: 11px; white-space: nowrap; color: #D8D2C8; background: #1B1A19; border: 1px solid rgba(255,255,255,0.24); border-radius: 4px; padding: 4px 8px; line-height: 1.1; transition: background 0.14s, border-color 0.14s, color 0.14s, transform 0.12s; }
+  .map-node:hover { background: #2A2826; border-color: rgba(255,255,255,0.50); color: #FFF; transform: translate(-50%, -50%) scale(1.04); }
+  .map-node.active { background: #DA623E; border-color: #DA623E; color: #FFF; }
+
+  .ev-dot-hit { position: absolute; top: 50%; transform: translate(-50%, -50%); z-index: 3; width: 20px; height: 26px; display: flex; align-items: center; justify-content: center; cursor: pointer; background: transparent; border: 0; padding: 0; transition: opacity 0.18s; }
+  .ev-dot { width: 7px; height: 7px; border-radius: 50%; background: rgba(245, 242, 236, 0.62); border: 1px solid rgba(16, 15, 14, 0.8); transition: transform 0.14s, background 0.14s, box-shadow 0.14s; }
+  .ev-dot-hit.pre .ev-dot { background: rgba(245, 242, 236, 0.42); }
+  .ev-dot-hit.excluded { opacity: 0.22; }
+  .ev-dot-hit.excluded:hover { opacity: 0.65; }
+  .ev-dot-hit:hover .ev-dot { transform: scale(1.55); background: #FFFFFF; }
+  .ev-dot-hit.active .ev-dot { transform: scale(1.55); background: #FFFFFF; box-shadow: 0 0 0 3px rgba(218, 98, 62, 0.85); }
+
+  /* Universal Pacing Pill (1x) + Popover on right end of shared timeline */
+  .pace-wrap { position: relative; flex-shrink: 0; }
+  .pace-pill { font-family: 'GSM', monospace; font-size: 11px; color: #C5BFB5; border: 1px solid rgba(255,255,255,0.14); border-radius: 5px; padding: 4px 8px; min-width: 38px; justify-content: center; background: rgba(255,255,255,0.04); }
+  .pace-pill:hover { background: rgba(255,255,255,0.11); color: #FFF; border-color: rgba(255,255,255,0.28); }
+  .pace-pill.custom { color: #FFF; border-color: rgba(218, 98, 62, 0.72); background: rgba(218, 98, 62, 0.18); }
+  .pace-pop { position: absolute; bottom: calc(100% + 14px); right: 0; width: 264px; padding: 13px 15px; display: none; flex-direction: column; gap: 12px; z-index: 52; background: rgba(16, 15, 14, 0.84); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); box-shadow: 0 14px 36px rgba(0,0,0,0.55); }
+  .pace-pop.open { display: flex; }
+  .pace-hdr { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: #EAE5DC; }
+  .pace-row { display: flex; flex-direction: column; gap: 6px; }
+  .pace-lbl { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: #E2DDD4; }
+  .pace-val { font-family: 'GSM', monospace; font-size: 12px; color: #F5F2EC; }
+  .pace-rng { width: 100%; accent-color: #DA623E; cursor: pointer; height: 4px; }
+  .pace-scale { display: flex; justify-content: space-between; font-family: 'GSM', monospace; font-size: 10.5px; color: #7A756E; }
+
+  /* Whisper-quiet caption-only hover tooltip above the rail */
+  .ev-tip { position: absolute; bottom: calc(100% + 10px); transform: translateX(-50%); pointer-events: none; opacity: 0; transition: opacity 0.12s; background: rgba(14, 14, 16, 0.86); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.12); border-radius: 5px; padding: 6px 12px; font-size: 13px; color: #FFFFFF; white-space: nowrap; max-width: min(86vw, 620px); overflow: hidden; text-overflow: ellipsis; z-index: 40; }
+  .ev-tip.show { opacity: 1; }
+  /* Quiet Settings Popover (shared across Explore & Video Studio) */
+  .settings-wrap { position: relative; }
+  .settings-pop { position: absolute; top: calc(100% + 8px); right: 0; width: 252px; padding: 12px 14px; display: none; flex-direction: column; gap: 11px; z-index: 45; box-shadow: 0 12px 32px rgba(0,0,0,0.48); }
+  .settings-pop.open { display: flex; }
+  .settings-hdr { font-family: 'GSM', monospace; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #8A857E; padding-bottom: 5px; border-bottom: 1px solid rgba(255,255,255,0.09); }
+  .set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; color: #E2DDD4; cursor: pointer; }
+  .set-sub { font-size: 11.5px; color: #8A857E; display: block; margin-top: 2px; }
+  .sw { appearance: none; -webkit-appearance: none; width: 30px; height: 17px; border-radius: 99px; background: rgba(255,255,255,0.16); position: relative; cursor: pointer; flex-shrink: 0; transition: background 0.16s; }
+  .sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: #D8D2C8; transition: transform 0.16s, background 0.16s; }
+  .sw:checked { background: #DA623E; }
+  .sw:checked::after { transform: translateX(13px); background: #FFF; }
+
+  /* Discrete (?) About Popover */
+  .about-wrap { position: relative; }
+  .about-pop { position: absolute; top: calc(100% + 8px); right: 0; width: 268px; padding: 14px 16px; display: none; flex-direction: column; gap: 10px; z-index: 46; box-shadow: 0 12px 32px rgba(0,0,0,0.48); font-size: 13px; line-height: 1.5; color: #CFC9BF; }
+  .about-pop.open { display: flex; }
+  .about-pop p { margin: 0; }
+  .about-pop a { color: #F5F2EC; text-decoration: none; border-bottom: 1px solid rgba(245,242,236,0.32); transition: border-color 0.14s, color 0.14s; }
+  .about-pop a:hover { color: #FFF; border-bottom-color: #FFF; }
+  .about-keys { margin-top: 2px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.09); display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: #9A958E; }
+  .about-key-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .kbd { font-family: 'GSM', monospace; font-size: 11px; color: #D8D2C8; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12); border-radius: 3px; padding: 1px 6px; }
+
+  /* Bottom-Right Map Controls (Apple/Google Maps style: [Compass + 2D/3D] & [+ / -]) */
+  .map-nav-ctrl { position: absolute; bottom: 20px; right: 16px; z-index: 26; display: none; flex-direction: column; align-items: center; gap: 6px; }
+  .map-nav-ctrl.show { display: flex; }
+  .map-nav-pill { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px; }
+  .map-nav-ctrl .icon-btn { width: 34px; height: 34px; border-radius: 4px; color: #D8D2C8; }
+  .map-nav-ctrl .icon-btn:hover { background: rgba(255,255,255,0.10); color: #FFF; }
+  .map-nav-sep { width: 20px; height: 1px; background: rgba(255,255,255,0.10); margin: 1px 0; }
+  .tilt-btn { width: 34px; height: 34px; padding: 0; border: 0; border-radius: 4px; font-family: 'GSM', monospace; font-size: 11px; letter-spacing: 0.02em; color: #D8D2C8; background: transparent; }
+  .tilt-btn:hover { background: rgba(255,255,255,0.10); color: #FFF; }
+  .tilt-btn.is-top { background: rgba(245, 242, 236, 0.14); color: #FFF; }
+  #compassNeedle { transform-origin: 12px 12px; transition: opacity 0.16s; }
+
+  /* Quiet Top-Center Stage Morph Pill (A / B-1 / B-2 live 3D terrain elevation morph) */
+  .stage-morph-wrap { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 30; display: none; align-items: center; gap: 3px; padding: 3px; }
+  .stage-morph-wrap.show { display: flex; }
+  .stage-btn { border: 0; border-radius: 5px; padding: 5px 10px; font-family: 'GS', 'Malgun Gothic', sans-serif; font-size: 11.5px; font-weight: 500; letter-spacing: 0.01em; color: #C5BFB5; background: transparent; cursor: pointer; transition: background 0.16s, color 0.16s; white-space: nowrap; }
+  .stage-btn:hover { background: rgba(255,255,255,0.08); color: #FFF; }
+  .stage-btn.active { background: #DA623E; color: #FFF; }
+  @media (max-width: 900px) { .stage-morph-wrap { top: 54px; } .stage-btn { padding: 4px 8px; font-size: 10.5px; } }
+
+  /* Option C: Projected 3D Major Archaeological Site Labels + Archival Info Card */
+  .site-labels-layer { position: absolute; inset: 0; z-index: 18; pointer-events: none; overflow: hidden; }
+  .site-pill { position: absolute; left: 0; top: 0; pointer-events: auto; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; padding: 3.5px 8px; border-radius: 4px; background: rgba(16, 15, 14, 0.80); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.18); color: #F5F2EC; font-family: 'GS', 'Malgun Gothic', sans-serif; font-size: 11px; font-weight: 500; line-height: 1.2; white-space: nowrap; box-shadow: 0 3px 10px rgba(0,0,0,0.28); transition: background 0.14s, border-color 0.14s, color 0.14s, opacity 0.16s; will-change: transform; }
+  .site-pill.tier-2 { background: rgba(20, 19, 18, 0.68); border-color: rgba(255,255,255,0.13); color: #D8D2C8; font-size: 10.5px; padding: 2.5px 7px; }
+  .site-pill:hover { background: rgba(24, 22, 20, 0.94); border-color: rgba(255,255,255,0.48); color: #FFF; z-index: 22; }
+  .site-pill.active { background: rgba(24, 20, 18, 0.95); border-color: #DA623E; color: #FFF; box-shadow: 0 0 0 1px rgba(218,98,62,0.55), 0 6px 18px rgba(0,0,0,0.42); z-index: 23; }
+  .site-pill.dimmed { opacity: 0.45; }
+  .site-pill .site-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; box-shadow: 0 0 0 1px rgba(255,255,255,0.28); }
+
+  .site-card { position: absolute; top: 58px; left: 22px; z-index: 28; width: 288px; padding: 13px 15px 12px; display: none; flex-direction: column; gap: 9px; box-shadow: 0 14px 36px rgba(0,0,0,0.46); color: #EAE5DC; }
+  .site-card.open { display: flex; }
+  .site-card-hdr { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .site-card-title-wrap { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .site-card-title { display: flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 600; color: #FFF; line-height: 1.25; }
+  .site-card-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .site-card-meta { font-family: 'GSM', 'GS', 'Malgun Gothic', monospace; font-size: 10.5px; color: #A6A096; letter-spacing: 0.01em; }
+  .site-card-close { width: 24px; height: 24px; padding: 0; border-color: transparent; color: #A6A096; flex-shrink: 0; font-size: 15px; line-height: 1; }
+  .site-card-close:hover { background: rgba(255,255,255,0.10); color: #FFF; }
+  .site-card-desc { margin: 0; font-size: 11.5px; line-height: 1.5; color: #CFC9BF; }
+  .site-elev-tbl { display: flex; flex-direction: column; gap: 3px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.09); }
+  .site-elev-row { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 8px; padding: 4.5px 7px; border-radius: 4px; border: 1px solid transparent; background: rgba(255,255,255,0.03); cursor: pointer; text-align: left; width: 100%; font-size: 11.5px; color: #D8D2C8; transition: background 0.14s, border-color 0.14s; }
+  .site-elev-row:hover { background: rgba(255,255,255,0.08); color: #FFF; }
+  .site-elev-row.active { background: rgba(218, 98, 62, 0.20); border-color: rgba(218, 98, 62, 0.65); color: #FFF; }
+  .site-elev-val { font-family: 'GSM', monospace; font-size: 11.5px; color: #F5F2EC; font-variant-numeric: tabular-nums; }
+  .site-elev-dz { font-family: 'GSM', monospace; font-size: 10.5px; color: #A6A096; min-width: 56px; text-align: right; font-variant-numeric: tabular-nums; }
+  .site-elev-dz.pos { color: #E49A7A; }
+  .site-card-foot { font-size: 10px; color: #8A857E; line-height: 1.35; }
+  .site-mode-seg { display: inline-flex; gap: 3px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.09); border-radius: 4px; padding: 2px; align-self: flex-start; }
+  .site-mode-btn { border: 0; border-radius: 3px; padding: 2.5px 7px; font-size: 10.5px; color: #A6A096; background: transparent; cursor: pointer; }
+  .site-mode-btn:hover { color: #FFF; }
+  .site-mode-btn.active { background: rgba(255,255,255,0.14); color: #FFF; }
+  @media (max-width: 640px) { .site-card { top: 96px; left: 10px; width: min(280px, calc(100vw - 20px)); } }
+
+  /* Phase 2: Analysis Drawer, ΔZ Legend, Live Probe & 2D Stratigraphic Slice Panel */
+  .analysis-toggle-btn { height: 32px; padding: 0 10px; font-family: 'GS', 'Malgun Gothic', sans-serif; font-size: 11.5px; color: #E2DDD4; border: 1px solid rgba(255,255,255,0.12); gap: 5px; }
+  .analysis-toggle-btn:hover { color: #FFF; background: rgba(255,255,255,0.10); }
+  .analysis-toggle-btn.active { background: rgba(218, 98, 62, 0.88); border-color: #DA623E; color: #FFF; }
+  .analysis-panel { position: absolute; top: 58px; right: 16px; z-index: 29; width: 290px; max-height: calc(100dvh - 148px); overflow-y: auto; padding: 13px 15px; display: none; flex-direction: column; gap: 11px; box-shadow: 0 14px 36px rgba(0,0,0,0.48); color: #EAE5DC; }
+  .analysis-panel.open { display: flex; }
+  .an-hdr { display: flex; align-items: center; justify-content: space-between; font-family: 'GS', 'Malgun Gothic', sans-serif; font-size: 12.5px; font-weight: 600; color: #F5F2EC; padding-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.10); }
+  .an-block { display: flex; flex-direction: column; gap: 7px; padding-bottom: 10px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+  .an-lbl-row { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; color: #E2DDD4; }
+  .an-slider-row { display: flex; align-items: center; gap: 10px; }
+  .an-val { font-family: 'GSM', monospace; font-size: 11px; color: #F5F2EC; min-width: 68px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .an-presets, .an-axis-row { display: flex; gap: 5px; flex-wrap: wrap; }
+  .an-chip { flex: 1; padding: 4px 6px; font-size: 10.5px; color: #C5BFB5; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12); border-radius: 4px; white-space: nowrap; }
+  .an-chip:hover { background: rgba(255,255,255,0.12); color: #FFF; }
+  .an-chip.active { background: rgba(218, 98, 62, 0.28); border-color: rgba(218, 98, 62, 0.78); color: #FFF; }
+
+  .delta-legend { position: absolute; bottom: 84px; left: 22px; z-index: 24; min-width: 196px; max-width: 248px; padding: 9px 12px; display: none; flex-direction: column; gap: 7px; pointer-events: none; box-shadow: 0 8px 24px rgba(0,0,0,0.32); }
+  .delta-legend.open { display: flex; }
+  .leg-sec { display: flex; flex-direction: column; gap: 4px; }
+  .leg-div { padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.10); }
+  .leg-title { font-size: 10.5px; font-weight: 600; color: #F5F2EC; letter-spacing: 0.01em; margin-bottom: 1px; }
+  .leg-row { display: flex; align-items: center; gap: 7px; font-size: 10.5px; color: #D8D2C8; line-height: 1.25; }
+  .leg-sw { width: 11px; height: 11px; border-radius: 2px; flex-shrink: 0; border: 1px solid rgba(255,255,255,0.22); }
+
+  .probe-readout { position: absolute; top: 54px; left: 50%; transform: translateX(-50%); z-index: 24; padding: 4px 11px; display: none; align-items: center; gap: 7px; font-family: 'GSM', 'GS', 'Malgun Gothic', monospace; font-size: 10.5px; color: #CFC9BF; pointer-events: none; font-variant-numeric: tabular-nums; white-space: nowrap; box-shadow: 0 6px 18px rgba(0,0,0,0.28); }
+  .probe-readout.show { display: inline-flex; }
+  .pr-coord { color: #F5F2EC; }
+  .pr-sep { color: rgba(255,255,255,0.24); }
+  .pr-v { color: #B8B2A8; }
+  .pr-v.act { color: #F09C7B; font-weight: 600; }
+
+  .slice-panel { position: absolute; bottom: 84px; left: 50%; transform: translateX(-50%); z-index: 26; width: min(660px, calc(100vw - 380px)); min-width: 340px; padding: 9px 13px 8px; display: none; flex-direction: column; gap: 5px; box-shadow: 0 12px 32px rgba(0,0,0,0.44); }
+  .slice-panel.open { display: flex; }
+  .slice-hdr { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .slice-title { font-size: 11.5px; font-weight: 600; color: #F5F2EC; }
+  .slice-legend { display: inline-flex; align-items: center; gap: 9px; font-size: 10px; color: #B8B2A8; }
+  .sl-item { display: inline-flex; align-items: center; gap: 4px; }
+  .sl-item.act { color: #FFF; font-weight: 600; }
+  .sl-item i { display: inline-block; width: 9px; height: 2.5px; border-radius: 1px; }
+  .slice-close { width: 22px; height: 22px; padding: 0; font-size: 14px; color: #A6A096; }
+  .slice-svg { width: 100%; height: 148px; display: block; }
+  @media (max-width: 960px) { .probe-readout { display: none !important; } .slice-panel { width: calc(100vw - 24px); min-width: 0; } }
+
+  /* Mobile & touch refinements (desktop untouched) */
+  @media (max-width: 767px), (hover: none) and (pointer: coarse) {
+    #studioToggleBtn { display: none !important; }
+  }
+  @media (max-width: 640px) {
+    .top-left { top: max(15px, env(safe-area-inset-top)); left: 12px; max-width: calc(100vw - 134px); }
+    .top-right { top: max(10px, env(safe-area-inset-top)); right: 12px; gap: 5px; }
+    .nav-pill { gap: 6px; }
+    .brand-mark, .nav-sep, .city-btn { font-size: 11px; letter-spacing: 0.06em; }
+    #placeTitle { max-width: 124px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; vertical-align: bottom; }
+    .horizon-dock { width: calc(100vw - 16px); bottom: max(12px, env(safe-area-inset-bottom)); min-height: 48px; gap: 8px; padding-right: 10px; }
+    .tour-btn { width: 44px; height: 48px; }
+    .tour-btn .ico { width: 20px; height: 20px; }
+    .rewind-btn { width: 38px; height: 48px; }
+    .rewind-btn .ico { width: 16px; height: 16px; }
+    .dock-tc { display: none; }
+    .map-node { font-size: 9.5px; padding: 3px 5px; }
+    .pace-pill { padding: 4px 6px; min-width: 34px; font-size: 10.5px; }
+    .map-nav-ctrl { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 60px); right: 10px; }
+    .map-nav-ctrl .icon-btn, .tilt-btn { width: 32px; height: 32px; }
+    .about-pop, .settings-pop { width: min(268px, calc(100vw - 24px)); }
+    .pace-pop { width: min(264px, calc(100vw - 24px)); }
+  }
+</style>
+</head>
+<body>
+<div id="appRoot" class="app">
+  <main id="viewport" class="viewport">
+    <canvas id="glCanvas"></canvas>
+    <div id="siteLabelsLayer" class="site-labels-layer"></div>
+
+    <!-- Archival 4-Stage Site Elevation Card (opened on clicking a 3D site pin/label) -->
+    <div id="siteCard" class="glass site-card" role="dialog" aria-label="유적 표고 정보"></div>
+
+    <!-- Archaeological Analysis Drawer, Dynamic ΔZ/Confidence Legend, Cursor Probe & 2D Slice Panel -->
+    <div id="analysisPanel" class="glass analysis-panel" role="dialog" aria-label="고지형 분석 도구"></div>
+    <div id="deltaLegend" class="glass delta-legend"></div>
+    <div id="probeReadout" class="glass probe-readout"></div>
+    <div id="slicePanel" class="glass slice-panel"></div>
+
+    <!-- Unified Top-Left Editorial Breadcrumb (Option F) + Dedicated Studio Back Header -->
+    <div class="top-left">
+      <div id="navPill" class="nav-pill">
+        <a id="brandMark" class="brand-mark" href="./" title="군수리사지 고지형 3D 갤러리">GUNSURI TERRAIN</a>
+        <span id="navSep" class="nav-sep">/</span>
+        <div class="city-wrap">
+          <button id="cityBtn" class="city-btn static">
+            <span id="placeTitle">Paper Terrain</span>
+            <svg id="cityCaret" class="ico ico-sm" viewBox="0 0 24 24" style="display:none;"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg>
+          </button>
+          <div id="cityMenu" class="glass city-menu"></div>
+        </div>
+      </div>
+      <div id="studioBackPill" class="studio-back-pill">
+        <button id="studioBackBtn" class="studio-back-btn" title="Exit Export and return to Explore">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>
+          <span>Explore</span>
+        </button>
+        <span class="nav-sep">/</span>
+        <span class="studio-mode-lbl">Export</span>
+      </div>
+    </div>
+
+    <!-- Top-Center Live Stage Morph Switcher (A <-> B-1 <-> B-2 <-> Modern) -->
+    <div id="stageMorphPill" class="glass stage-morph-wrap" title="동일 시점에서 A / B-1 / B-2 / 현재 지표 실시간 모핑">
+      <button class="stage-btn" data-stage="a">A · 자연면</button>
+      <button class="stage-btn" data-stage="b1">B-1 · 최초면</button>
+      <button class="stage-btn" data-stage="b2">B-2 · 최후면</button>
+      <button class="stage-btn" data-stage="now">현재 · 현 지표</button>
+    </div>
+
+    <!-- Top-Right View Controls & Expandable Local Studio Console -->
+    <div class="top-right">
+      <div id="studioConsoleSlot" class="studio-console-slot"></div>
+      <div id="homeViewSeg" class="glass seg" style="display:none;">
+        <button id="homeRowBtn" class="seg-btn active" title="Horizontal gallery row" style="padding:5px 8px;">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M3 7h4v10H3V7zm6-2h6v14H9V5zm8 2h4v10h-4V7z"/></svg>
+        </button>
+        <button id="homeGridBtn" class="seg-btn" title="Overhead aerial grid" style="padding:5px 8px;">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M4 4h7v7H4V4zm9 0h7v7h-7V4zM4 13h7v7H4v-7zm9 0h7v7h-7v-7z"/></svg>
+        </button>
+      </div>
+      <button id="analysisBtn" class="glass analysis-toggle-btn" title="수위·토층 단면·투명도·신뢰도 분석 도구" style="display:none;"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M3 17h18v2H3v-2zm0-5h18v2H3v-2zm4-7h10l3 5H4l3-5z"/></svg><span>분석</span></button>
+      <button id="studioToggleBtn" class="glass studio-toggle-btn" title="Frame & export video" style="display:none;"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M5 20h14v-2H5v2zm7-18-5.5 5.5 1.41 1.41L11 5.83V16h2V5.83l3.09 3.08L17.5 7.5 12 2z"/></svg><span>Export</span></button>
+      <button id="muteBtn" class="glass icon-btn" title="Mute / Unmute audio" style="width:32px;height:32px;border:1px solid rgba(255,255,255,0.12);"></button>
+      <div class="settings-wrap">
+        <button id="settingsBtn" class="glass icon-btn" title="Display & Performance Settings" style="width:32px;height:32px;border:1px solid rgba(255,255,255,0.12);">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.48.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.48.48 0 0 0 .12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.48-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg>
+        </button>
+        <div id="settingsPop" class="glass settings-pop">
+          <div class="settings-hdr">표시 및 지형 설정</div>
+          <label class="set-row">
+            <span>평야 기복 강조<span class="set-sub">저지대(0~12 m) 미세 단차 부각</span></span>
+            <input id="optRelief" type="checkbox" class="sw" checked />
+          </label>
+          <label class="set-row">
+            <span>저각 사광 조명 (20°)<span class="set-sub">성토 턱·수로 음영 강조</span></span>
+            <input id="optRaking" type="checkbox" class="sw" checked />
+          </label>
+          <label class="set-row">
+            <span>주요 유적 라벨<span class="set-sub">핵심·대표 유적 8개소 핀 표시</span></span>
+            <input id="optSiteLabels" type="checkbox" class="sw" checked />
+          </label>
+          <label class="set-row">
+            <span>발굴 구역 외곽선<span class="set-sub">3D 지형 밀착 허가구역 경계</span></span>
+            <input id="optSitePolys" type="checkbox" class="sw" checked />
+          </label>
+          <label class="set-row">
+            <span>Tilt-Shift Blur<span class="set-sub">Optical depth-of-field</span></span>
+            <input id="optDof" type="checkbox" class="sw" checked />
+          </label>
+          <label class="set-row">
+            <span>High Resolution<span class="set-sub">Off = faster on slow GPUs</span></span>
+            <input id="optHiRes" type="checkbox" class="sw" checked />
+          </label>
+        </div>
+      </div>
+      <div class="about-wrap">
+        <button id="aboutBtn" class="glass icon-btn" title="About Paper Terrain" style="width:32px;height:32px;border:1px solid rgba(255,255,255,0.12);">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-1-4h2v2h-2v-2zm1.61-9.96c-2.06-.3-3.88.97-4.43 2.79-.18.58.26 1.17.87 1.17h.2c.41 0 .74-.29.88-.67.32-.89 1.27-1.5 2.3-1.28.95.2 1.65 1.13 1.57 2.1-.1 1.34-1.62 1.63-2.45 2.88-.18.29-.29.66-.29 1.07h2c0-.42.11-.77.28-1.07.17-.29.42-.56.66-.81.96-.91 2.26-1.65 1.99-3.56-.24-1.74-1.61-3.21-3.35-3.47z"/></svg>
+        </button>
+        <div id="aboutPop" class="glass about-pop">
+          <p><strong>부여 군수리사지 고지형 재구축 10.3 (10 cm DEM)</strong> (EPSG:5186, 1·2·3차 연구영역 3.92 km²).</p>
+          <p>A(백제 직전 자연면), B-1(최초 사용면), B-2(최후 사용면), 현재(현 지표 LiDAR) 및 1910·1915·1934·1947 근대지형도, 1947·1966·1994 정사영상 중첩.</p>
+          <p>3D 뷰어 기반: <a href="https://github.com/alexanderchen/paper-terrain" target="_blank" rel="noopener">alexanderchen/paper-terrain</a> (MIT).</p>
+          <div class="about-keys">
+            <div class="about-key-row"><span>단계/이동</span><span><span class="kbd">←</span> <span class="kbd">→</span></span></div>
+            <div class="about-key-row"><span>비행 재생</span><span class="kbd">Space</span></div>
+            <div class="about-key-row"><span>확대/축소</span><span><span class="kbd">+</span> <span class="kbd">−</span></span></div>
+            <div class="about-key-row"><span>회전</span><span class="kbd">Shift + Drag</span></div>
+            <div class="about-key-row"><span>뒤로/닫기</span><span class="kbd">Esc</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Unified Bottom Horizontal Map + Event Dot Timeline (shared across Explore & Studio) -->
+    <div id="horizonDock" class="glass horizon-dock">
+      <div class="dock-transport">
+        <button id="tourBtn" class="tour-btn" title="Play / Pause flight (Space)">
+          <svg class="ico" viewBox="0 0 24 24" style="margin-left:1px;"><path d="M8 5v14l11-7z"/></svg>
+        </button>
+        <button id="rewindBtn" class="rewind-btn" title="Rewind to start">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+        </button>
+      </div>
+      <span id="dockTimecode" class="dock-tc"><span class="tc-cur">0:00</span> / 0:00</span>
+      <div id="evTip" class="ev-tip"></div>
+      <div id="horizonRail" class="horizon-rail-wrap">
+        <div id="railLine" class="rail-line"></div>
+        <div id="railPre" class="rail-pre" style="display:none;"></div>
+        <div id="railPlayhead" class="rail-playhead" style="left:3%;"></div>
+      </div>
+      <div class="pace-wrap">
+        <button id="paceBtn" class="pace-pill" title="Playback speed & caption hold"><svg class="ico" style="width:13px;height:13px;opacity:0.85;" viewBox="0 0 24 24"><path d="M20.38 8.57l-1.23 1.85a8 8 0 0 1-.22 7.58H5.07A8 8 0 0 1 15.58 6.85l1.85-1.23A10 10 0 0 0 3.35 19a2 2 0 0 0 1.72 1h13.85a2 2 0 0 0 1.74-1 10 10 0 0 0-.27-10.44zm-9.79 6.84a2 2 0 0 0 2.83 0l5.66-8.49-8.49 5.66a2 2 0 0 0 0 2.83z"/></svg><span id="paceBtnLbl">1×</span></button>
+        <div id="pacePop" class="glass pace-pop">
+          <div class="pace-hdr"><span>Playback Pacing</span><button id="paceResetBtn" class="bare" style="font-size:10.5px;padding:2px 6px;">Reset</button></div>
+          <div class="pace-row">
+            <div class="pace-lbl"><span>Camera Speed</span><span id="paceSpdVal" class="pace-val">1.0×</span></div>
+            <input id="paceSpdRng" class="pace-rng" type="range" min="0.5" max="4.0" step="0.25" value="1.0" />
+            <div class="pace-scale"><span>0.5×</span><span>1×</span><span>2×</span><span>3×</span><span>4×</span></div>
+          </div>
+          <div class="pace-row">
+            <div class="pace-lbl"><span>Caption Hold</span><span id="paceHoldVal" class="pace-val">3.6s</span></div>
+            <input id="paceHoldRng" class="pace-rng" type="range" min="1.5" max="6.0" step="0.25" value="3.55" />
+            <div class="pace-scale"><span>1.5s</span><span>3.6s</span><span>6.0s</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom-Right Map Controls ([Compass + 2D/3D] above [+ / -]) -->
+    <div id="mapNavCtrl" class="map-nav-ctrl">
+      <div class="glass map-nav-pill">
+        <button id="compassBtn" class="icon-btn" title="Reset North / View (0)">
+          <svg style="width:22px;height:22px;display:block;" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9.5" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1.2"/>
+            <g id="compassNeedle">
+              <polygon points="12,3.4 15.6,12 12,10.6 8.4,12" fill="#DA623E"/>
+              <polygon points="12,20.6 8.4,12 12,13.4 15.6,12" fill="#E2DDD4"/>
+              <circle cx="12" cy="12" r="1.4" fill="#181715"/>
+            </g>
+          </svg>
+        </button>
+        <div class="map-nav-sep"></div>
+        <button id="tiltToggleBtn" class="tilt-btn" title="Toggle 2D overhead / 3D perspective">2D</button>
+      </div>
+      <div class="glass map-nav-pill">
+        <button id="zoomInBtn" class="icon-btn" title="Zoom in (+)">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+        </button>
+        <div class="map-nav-sep"></div>
+        <button id="zoomOutBtn" class="icon-btn" title="Zoom out (−)">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M19 13H5v-2h14v2z"/></svg>
+        </button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script type="module">
+import * as THREE from './vendor/three.module.min.js';
+import { createPaperAudio } from './audio.js';
+import { buildFlightPlan, sampleFlightCam, findClearView, loadGlobalPacing, saveGlobalPacing, DEFAULT_PACING } from './flight.js';
+import { mountAnalysisTools } from './analysis.js';
+
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const clamp01 = x => clamp(x, 0, 1);
+const lerp = (a, b, t) => a + (b - a) * t;
+const smoothstep = (e0, e1, x) => { const d = e1 - e0; const t = clamp01(Math.abs(d) < 1e-9 ? (x >= e0 ? 1 : 0) : (x - e0) / d); return t * t * (3 - 2 * t); };
+const easeInOut = t => { const u = clamp01(t); return u < 0.5 ? 4*u*u*u : 1 - Math.pow(-2*u + 2, 3) / 2; };
+const loadImage = url => new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = rej; i.src = url; });
+const parseYearNum = s => { const m = String(s || '').match(/\d{4}/); return m ? parseInt(m[0], 10) : 1600; };
+
+async function discoverPlaces() {
+  const urlParams = new URLSearchParams(window.location.search);
+  const editMode = urlParams.get('edit') === '1';
+  const thumbMode = urlParams.get('thumb') === '1';
+  const initialPlaceId = urlParams.get('place') || '';
+  let placesList = [], isLocalServer = false, defaultId = '';
+  const isLocalHost = ['localhost', '127.0.0.1', '::1', ''].includes(window.location.hostname);
+
+  if (isLocalHost) {
+    try {
+      const r = await fetch('./api/places');
+      if (r.ok) {
+        const pInfo = await r.json();
+        isLocalServer = true;
+        placesList = pInfo.places || [];
+        defaultId = pInfo.defaultId || (placesList[0]?.id || '');
+      }
+    } catch {}
+  }
+  if (!isLocalServer) {
+    try {
+      const r = await fetch('./places.json');
+      if (r.ok) {
+        const pInfo = await r.json();
+        placesList = pInfo.places || [];
+        defaultId = pInfo.defaultId || (placesList[0]?.id || '');
+      }
+    } catch {}
+  }
+  return { isLocalServer, placesList, defaultId, editMode, thumbMode, initialPlaceId };
+}
+
+async function init() {
+  try { await document.fonts.load('500 36px GS'); } catch {}
+  try { await document.fonts.load('500 12px GSM'); } catch {}
+  const { isLocalServer, placesList, defaultId, editMode, thumbMode, initialPlaceId } = await discoverPlaces();
+
+  const viewportEl = document.getElementById('viewport');
+  const canvas = document.getElementById('glCanvas');
+
+  // Shared single WebGLRenderer across Home Gallery <-> Place Explorer for zero-flash SPA handoffs!
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  renderer.setSize(viewportEl.clientWidth, viewportEl.clientHeight, false);
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.96;
+
+  // Wire discrete (?) About Popover once globally
+  const aboutBtn = document.getElementById('aboutBtn');
+  const aboutPop = document.getElementById('aboutPop');
+  if (aboutBtn && aboutPop) {
+    aboutBtn.onclick = e => {
+      e.stopPropagation();
+      document.getElementById('settingsPop')?.classList.remove('open');
+      document.getElementById('cityMenu')?.classList.remove('open');
+      aboutPop.classList.toggle('open');
+    };
+    aboutPop.onclick = e => e.stopPropagation();
+    window.addEventListener('click', () => aboutPop.classList.remove('open'));
+  }
+
+  const makeCanvasTex = (w, h, drawFn, rx = 1, ry = 1) => {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    drawFn(c.getContext('2d'), w, h);
+    const tx = new THREE.CanvasTexture(c);
+    tx.colorSpace = THREE.SRGBColorSpace;
+    tx.wrapS = THREE.RepeatWrapping; tx.wrapT = THREE.RepeatWrapping;
+    tx.repeat.set(rx, ry); tx.anisotropy = 16;
+    return tx;
+  };
+  const floorTex = makeCanvasTex(1024, 1024, (g, w, h) => {
+    const rg = g.createRadialGradient(w * 0.42, h * 0.40, w * 0.03, w * 0.50, h * 0.50, w * 0.50);
+    rg.addColorStop(0.0, '#D4D1CB'); rg.addColorStop(0.55, '#C2BFBA'); rg.addColorStop(1.0, '#B8B5AF');
+    g.fillStyle = rg; g.fillRect(0, 0, w, h);
+    const img = g.getImageData(0, 0, w, h), d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const n = (Math.random() - 0.5) * 6;
+      d[i] = clamp(d[i] + n, 0, 255); d[i+1] = clamp(d[i+1] + n, 0, 255); d[i+2] = clamp(d[i+2] + n, 0, 255);
+    }
+    g.putImageData(img, 0, 0);
+  });
+  const paperEdgeTex = makeCanvasTex(512, 256, (g, w, h) => {
+    g.fillStyle = '#E6E0D6'; g.fillRect(0, 0, w, h);
+    const nL = 18;
+    for (let i = 0; i < nL; i++) {
+      const y = (i / nL) * h;
+      g.fillStyle = (i % 2 === 0) ? 'rgba(255,253,248,0.28)' : 'rgba(70,60,48,0.09)';
+      g.fillRect(0, y, w, h / nL);
+      g.fillStyle = 'rgba(85,76,65,0.22)';
+      g.fillRect(0, y, w, 1.4);
+    }
+    const tg = g.createLinearGradient(0, 0, 0, 24);
+    tg.addColorStop(0, 'rgba(30,24,18,0.25)'); tg.addColorStop(1, 'rgba(30,24,18,0)');
+    g.fillStyle = tg; g.fillRect(0, 0, w, 24);
+  }, 2, 1);
+
+  const SND_ON_SVG = '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>';
+  const SND_OFF_SVG = '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4 9.91 6.09 12 8.18V4z"/></svg>';
+  const bindMuteBtn = audio => {
+    const muteBtn = document.getElementById('muteBtn');
+    if (!muteBtn) return;
+    const syncMuteUI = () => {
+      const m = audio.isMuted();
+      muteBtn.innerHTML = m ? SND_OFF_SVG : SND_ON_SVG;
+      muteBtn.style.color = m ? '#7A756E' : '';
+    };
+    muteBtn.onclick = () => { audio.setMuted(!audio.isMuted()); syncMuteUI(); };
+    syncMuteUI();
+  };
+
+  let activeCleanup = null;
+  let navSeq = 0;
+
+  const cityBtn = document.getElementById('cityBtn');
+  const cityMenu = document.getElementById('cityMenu');
+  if (placesList.length >= 2) {
+    document.getElementById('cityCaret').style.display = 'inline-block';
+    cityBtn.classList.remove('static');
+    cityBtn.onclick = e => { e.stopPropagation(); aboutPop?.classList.remove('open'); cityMenu.classList.toggle('open'); };
+    window.addEventListener('click', () => cityMenu.classList.remove('open'));
+  }
+
+  function renderCityMenu(activeId) {
+    if (placesList.length < 2) return;
+    cityMenu.innerHTML = '';
+    if (activeId) {
+      const homeItem = document.createElement('button');
+      homeItem.className = 'city-item';
+      homeItem.style.borderBottom = '1px solid rgba(255,255,255,0.08)';
+      homeItem.style.marginBottom = '3px';
+      homeItem.style.paddingBottom = '8px';
+      homeItem.innerHTML = `<span style="color:#9A958E;font-family:'GSM',monospace;font-size:10.5px;letter-spacing:0.1em;text-transform:uppercase;">All Locations</span>`;
+      homeItem.onclick = () => {
+        cityMenu.classList.remove('open');
+        openHome(true);
+      };
+      cityMenu.appendChild(homeItem);
+    }
+    for (const p of placesList) {
+      const item = document.createElement('button');
+      item.className = `city-item ${p.id === activeId ? 'active' : ''}`;
+      item.innerHTML = `<span>${p.title}</span>${p.id === activeId ? '<span class="chk"></span>' : ''}`;
+      item.onclick = () => {
+        cityMenu.classList.remove('open');
+        if (p.id === activeId) return;
+        openPlace(p.id, true, 0);
+      };
+      cityMenu.appendChild(item);
+    }
+  }
+
+  const brandMark = document.getElementById('brandMark');
+  if (brandMark && placesList.length >= 2) {
+    brandMark.addEventListener('click', e => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault();
+      openHome(true);
+    });
+  }
+
+  const getPlaceUrls = placeId => {
+    const pq = placeId ? `?place=${encodeURIComponent(placeId)}` : '';
+    const storyUrl = isLocalServer ? `./story.json${pq}` : (placeId ? `./places/${placeId}/story.json` : './story.json');
+    const assetUrl = rel => isLocalServer ? `./assets/${rel}${pq}` : (placeId ? `./places/${placeId}/assets/${rel}` : `./assets/${rel}`);
+    return { pq, storyUrl, assetUrl };
+  };
+
+  async function preloadPlaceData(placeId) {
+    const { pq, storyUrl, assetUrl } = getPlaceUrls(placeId);
+    const [story, meta] = await Promise.all([
+      fetch(storyUrl).then(r => r.json()),
+      fetch(assetUrl('meta.json')).then(r => r.json()),
+    ]);
+    const loadDemTile = async url => {
+      const blob = await fetch(url).then(r => r.blob());
+      return createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    };
+    const resolveMapLabel = m => {
+      if (m.label) return String(m.label);
+      const match = String(m.file || '').match(/(\d{4})/);
+      return String(m.file || '').includes('modern') ? '2026' : (match ? match[1] : '2026');
+    };
+    const mapEntries = (story.historicalMaps || []).filter(m => m.file && m.file !== '__plaster__').map((m, idx) => {
+      const match = String(m.file || '').match(/(\d{4})/);
+      const yearNum = typeof m.yearNum === 'number'
+        ? m.yearNum
+        : (String(m.file || '').includes('modern') ? 2026 : (match ? parseInt(match[1], 10) : (500 + idx * 100)));
+      const label = resolveMapLabel(m);
+      return { label, title: m.title || label, yearNum, file: m.file, t: m.t, fadeDur: m.fadeDur ?? 1.2, isModern: Boolean(m.isModern), morphKind: m.morphKind || null, order: idx };
+    }).sort((a, b) => a.yearNum - b.yearNum || a.order - b.order);
+
+    const morphKeys = meta.morphGrid ? ['a', 'b1', 'b2', 'now'] : [];
+    const [tileImgs, mapImgs, paperAudio, maskImg, morphDemImgs, morphTexImgs, normalImgs, majorSitesData, confImg, confStats] = await Promise.all([
+      Promise.all([0,1,2].flatMap(dy => [0,1,2].map(dx => loadDemTile(assetUrl(`terrarium_${dx}_${dy}.png`)).then(img => ({ dx, dy, img }))))),
+      Promise.all(mapEntries.map(async m => ({ m, img: await loadImage(assetUrl(m.file)) }))),
+      createPaperAudio(story.lat ?? meta.lat ?? 42.4604, story.lon ?? meta.lon ?? -71.3489),
+      meta.hasMask ? loadDemTile(assetUrl('mask.png')).catch(() => null) : Promise.resolve(null),
+      Promise.all(morphKeys.map(k => loadDemTile(assetUrl(`morph_${k}.png`)).then(img => ({ k, img })).catch(() => null))),
+      Promise.all(morphKeys.flatMap(k => ['plaster', 'delta'].map(kind =>
+        loadImage(assetUrl(`layers/historical/morph_${kind}_${k}.webp`)).then(img => ({ k, kind, img })).catch(() => null)
+      ))),
+      meta.hasDetailNormal
+        ? Promise.all(morphKeys.map(k => loadImage(assetUrl(`normal_${k}.webp`)).then(img => ({ k, img })).catch(() => null)))
+        : Promise.resolve([]),
+      fetch('./places/major_sites.json').then(r => r.ok ? r.json() : null).catch(() => null),
+      loadImage('./places/confidence_overlay.webp').catch(() => null),
+      fetch('./places/confidence_stats.json').then(r => r.ok ? r.json() : null).catch(() => null),
+    ]);
+    return {
+      placeId, pq, story, meta, mapEntries, tileImgs, mapImgs, paperAudio, maskImg,
+      morphDemImgs: morphDemImgs.filter(Boolean),
+      morphTexImgs: morphTexImgs.filter(Boolean),
+      normalImgs: normalImgs.filter(Boolean),
+      majorSitesData,
+      confImg,
+      confStats,
+    };
+  }
+
+  let hasVisitedHome = false, lastVisitedPlaceId = '';
+
+  async function openHome(pushUrl = false) {
+    const seq = ++navSeq;
+    const isReturn = hasVisitedHome || Boolean(lastVisitedPlaceId);
+    hasVisitedHome = true;
+    if (pushUrl) {
+      const u = new URL(window.location.href);
+      u.searchParams.delete('place'); u.searchParams.delete('edit');
+      history.pushState({ view: 'home' }, '', u.pathname + u.search);
+    }
+    document.title = '군수리사지 고지형 — 3D Paper Terrain Gallery';
+    const cityWrap = document.querySelector('.city-wrap');
+    if (cityWrap) cityWrap.style.display = '';
+    const navSep = document.getElementById('navSep');
+    if (navSep) navSep.style.display = '';
+    const navPill = document.getElementById('navPill');
+    if (navPill) { navPill.style.display = ''; navPill.classList.add('on-home'); }
+    document.getElementById('studioBackPill')?.classList.remove('show');
+    document.getElementById('stageMorphPill')?.classList.remove('show');
+    const siteLabelsHome = document.getElementById('siteLabelsLayer');
+    if (siteLabelsHome) siteLabelsHome.innerHTML = '';
+    const siteCardHome = document.getElementById('siteCard');
+    if (siteCardHome) { siteCardHome.classList.remove('open'); siteCardHome.innerHTML = ''; }
+    const analysisBtnHome = document.getElementById('analysisBtn');
+    if (analysisBtnHome) analysisBtnHome.style.display = 'none';
+    ['analysisPanel', 'deltaLegend', 'slicePanel'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) { el.classList.remove('open'); el.innerHTML = ''; }
+    });
+    const probeHome = document.getElementById('probeReadout');
+    if (probeHome) { probeHome.classList.remove('show'); probeHome.innerHTML = ''; }
+    document.getElementById('placeTitle').textContent = `${placesList.length} Surfaces`;
+    renderCityMenu('');
+    const viewSeg = document.getElementById('viewSeg');
+    if (viewSeg) viewSeg.style.display = 'none';
+    const homeViewSeg = document.getElementById('homeViewSeg');
+    if (homeViewSeg) homeViewSeg.style.display = '';
+    const setWrap = document.querySelector('.settings-wrap');
+    if (setWrap) setWrap.style.display = 'none';
+    const dock = document.getElementById('horizonDock');
+    if (dock) dock.classList.add('hidden');
+    document.getElementById('mapNavCtrl')?.classList.remove('show');
+    const studioBtn = document.getElementById('studioToggleBtn');
+    if (studioBtn) studioBtn.style.display = 'none';
+    const consoleSlot = document.getElementById('studioConsoleSlot');
+    if (consoleSlot) consoleSlot.innerHTML = '';
+    if (brandMark) brandMark.classList.add('on-home');
+    viewportEl.classList.remove('studio-matte');
+    canvas.style.width = '100%'; canvas.style.height = '100%';
+
+    const homeAudio = await createPaperAudio(42.4604, -71.3489);
+    if (seq !== navSeq) return;
+    bindMuteBtn(homeAudio);
+
+    const { mountHomeGallery } = await import('./home.js');
+    if (seq !== navSeq) return;
+    if (activeCleanup) { activeCleanup(); activeCleanup = null; }
+    activeCleanup = await mountHomeGallery({
+      THREE, renderer, placesList, isLocalServer, viewportEl, canvas, floorTex, paperEdgeTex, paperAudio: homeAudio,
+      isReturn, returnPlaceId: lastVisitedPlaceId,
+      onEnterPlace: (id, minDelayMs, getHandoffCam) => openPlace(id, true, minDelayMs, getHandoffCam),
+    });
+  }
+
+  async function openPlace(placeId, pushUrl = false, minDelayMs = 0, getHandoffCam = null) {
+    const seq = ++navSeq;
+    lastVisitedPlaceId = placeId;
+    const waitDelay = minDelayMs > 0 ? new Promise(r => setTimeout(r, minDelayMs)) : Promise.resolve();
+    const [preloaded] = await Promise.all([preloadPlaceData(placeId), waitDelay]);
+    if (seq !== navSeq) return;
+    if (pushUrl) {
+      const u = new URL(window.location.href);
+      u.searchParams.set('place', placeId);
+      history.pushState({ view: 'place', placeId }, '', u.pathname + u.search);
+    }
+    const handoffCam = getHandoffCam ? getHandoffCam() : null;
+    if (activeCleanup) { activeCleanup(); activeCleanup = null; }
+    activeCleanup = await mountPlace(preloaded, handoffCam);
+  }
+
+  async function mountPlace(preloaded, handoffCam = null) {
+  let { placeId, pq, story, meta, mapEntries, tileImgs, mapImgs, paperAudio, maskImg, morphDemImgs = [], morphTexImgs = [], normalImgs = [], majorSitesData = null, confImg = null, confStats = null } = preloaded;
+  const ac = new AbortController();
+  const { signal } = ac;
+
+  // Restore single-place UI chrome cleanly
+  const cityWrap = document.querySelector('.city-wrap');
+  if (cityWrap && !thumbMode) cityWrap.style.display = '';
+  const navSep = document.getElementById('navSep');
+  if (navSep && !thumbMode) navSep.style.display = '';
+  const navPill = document.getElementById('navPill');
+  if (navPill) navPill.classList.remove('on-home');
+  const viewSeg = document.getElementById('viewSeg');
+  if (viewSeg && !thumbMode) viewSeg.style.display = '';
+  const homeViewSeg = document.getElementById('homeViewSeg');
+  if (homeViewSeg) homeViewSeg.style.display = 'none';
+  const setWrap = document.querySelector('.settings-wrap');
+  if (setWrap && !thumbMode) setWrap.style.display = '';
+  const dock = document.getElementById('horizonDock');
+  if (dock && !thumbMode) dock.classList.remove('hidden');
+  const mapNavCtrl = document.getElementById('mapNavCtrl');
+  if (mapNavCtrl && !thumbMode) mapNavCtrl.classList.add('show');
+  if (brandMark) brandMark.classList.remove('on-home');
+  canvas.style.cursor = 'grab';
+  canvas.style.touchAction = 'none';
+  renderCityMenu(placeId);
+
+  document.title = `${story.title || 'Paper Terrain'} — 3D Historical Map Explorer`;
+  document.getElementById('placeTitle').textContent = story.title || 'Paper Terrain';
+  const HALF_KM = story.halfKm || 5.4, SLAB_SIZE = 12.8, SLAB_THICK = 0.56;
+  const KM_TO_WORLD = (SLAB_SIZE * 0.5) / HALF_KM;
+
+  // Decode 3x3 DEM with colorSpaceConversion:'none' (prevents coastal R=127->128 spikes)
+  const tileCanvas = document.createElement('canvas'); tileCanvas.width = 768; tileCanvas.height = 768;
+  const tctx = tileCanvas.getContext('2d', { colorSpace: 'srgb', willReadFrequently: true });
+  tctx.imageSmoothingEnabled = false;
+  for (const { dx, dy, img } of tileImgs) tctx.drawImage(img, dx * 256, dy * 256);
+  const tData = tctx.getImageData(0, 0, 768, 768).data;
+
+  const GRID = meta.morphGrid ? Number(meta.morphGrid) : 200;
+  const decodeMorphImg = img => {
+    const c = document.createElement('canvas'); c.width = GRID; c.height = GRID;
+    const g = c.getContext('2d', { colorSpace: 'srgb', willReadFrequently: true });
+    g.imageSmoothingEnabled = false;
+    g.drawImage(img, 0, 0, GRID, GRID);
+    const d = g.getImageData(0, 0, GRID, GRID).data;
+    const out = new Float32Array(GRID * GRID);
+    for (let k = 0; k < GRID * GRID; k++) {
+      const idx = k * 4;
+      out[k] = Math.max(0, (d[idx] * 256 + d[idx + 1] + d[idx + 2] / 256) - 32768);
+    }
+    return out;
+  };
+
+  let demFlat = new Float32Array(GRID * GRID);
+  for (let j = 0; j < GRID; j++) {
+    const zKm = ((j / (GRID - 1)) * 2 - 1) * HALF_KM;
+    const py = Math.max(0, Math.min(767, Math.round(meta.pinPy + (zKm * 1000) / meta.mPerPx)));
+    for (let i = 0; i < GRID; i++) {
+      const xKm = ((i / (GRID - 1)) * 2 - 1) * HALF_KM;
+      const px = Math.max(0, Math.min(767, Math.round(meta.pinPx + (xKm * 1000) / meta.mPerPx)));
+      const idx = (py * 768 + px) * 4;
+      demFlat[j * GRID + i] = Math.max(0, (tData[idx] * 256 + tData[idx + 1] + tData[idx + 2] / 256) - 32768);
+    }
+  }
+  if (!meta.hasMask) {
+    for (let p = 0; p < 2; p++) {
+      const sm = new Float32Array(demFlat);
+      for (let j = 1; j < GRID - 1; j++) for (let i = 1; i < GRID - 1; i++) {
+        const k = j * GRID + i;
+        sm[k] = (demFlat[k]*4 + demFlat[k-GRID] + demFlat[k+GRID] + demFlat[k-1] + demFlat[k+1]) / 8.0;
+      }
+      demFlat = sm;
+    }
+  }
+
+  // Decode optional stepped cutout mask (768x768 -> GRID x GRID)
+  let maskVert = null, cellValid = null;
+  if (maskImg) {
+    const mc = document.createElement('canvas'); mc.width = GRID; mc.height = GRID;
+    const mctx = mc.getContext('2d', { willReadFrequently: true });
+    mctx.imageSmoothingEnabled = false;
+    mctx.drawImage(maskImg, 0, 0, GRID, GRID);
+    const md = mctx.getImageData(0, 0, GRID, GRID).data;
+    maskVert = new Uint8Array(GRID * GRID);
+    for (let k = 0; k < GRID * GRID; k++) maskVert[k] = md[k * 4] > 127 ? 1 : 0;
+  }
+
+  // Decode cross-stage morph DEMs (A, B-1, B-2) if available
+  const demByStage = {};
+  for (const { k, img } of morphDemImgs) demByStage[k] = decodeMorphImg(img);
+  const morphTexByStage = { plaster: {}, delta: {} };
+  for (const { k, kind, img } of morphTexImgs) {
+    const tx = new THREE.Texture(img);
+    tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 16; tx.needsUpdate = true;
+    morphTexByStage[kind][k] = tx;
+  }
+  let activeStage = meta.stageKey || (demByStage.a ? 'a' : '');
+  const hasMorph = Boolean(demByStage.a && demByStage.b1 && demByStage.b2);
+  let demFrom = hasMorph && demByStage[activeStage] ? demByStage[activeStage] : demFlat;
+  let demTo = demFrom;
+  let stageMorphT = 1.0;
+
+  let demMinM = typeof meta.elevMinM === 'number' ? meta.elevMinM : 1e9;
+  let demMaxM = typeof meta.elevMaxM === 'number' ? meta.elevMaxM : -1e9;
+  if (demMinM > 1e8 || demMaxM < -1e8) {
+    for (let k = 0; k < demFlat.length; k++) {
+      if (demFlat[k] < demMinM) demMinM = demFlat[k];
+      if (demFlat[k] > demMaxM) demMaxM = demFlat[k];
+    }
+  }
+  const SPAN_M = Math.max(1.0, demMaxM - demMinM);
+  // Pure physical vertical exaggeration (5.0x) with smooth asymptotic cap + optional Lowland Micro-Relief Emphasis
+  const H_CAP = SLAB_SIZE * 0.135;
+  const MAX_ELEV = H_CAP * Math.tanh(((SPAN_M / (HALF_KM * 2000)) * SLAB_SIZE * 5.0) / H_CAP);
+  let reliefMix = 1.0, reliefTarget = 1.0;
+  const elevMToWorldY = (eM, rMix = reliefMix) => {
+    const yStd = Math.pow(clamp01((eM - demMinM) / SPAN_M), 0.90) * MAX_ELEV;
+    if (rMix <= 0.001) return yStd;
+    const zRel = Math.max(0, eM - demMinM);
+    const lowPart = Math.tanh(zRel / 9.5) * 9.5 * 2.55;
+    const hiPart = Math.max(0, zRel - 10.0) * 0.42;
+    const effM = lowPart + hiPart;
+    const yRel = Math.min(SLAB_SIZE * 0.17, (effM / (HALF_KM * 2000)) * SLAB_SIZE * 5.0);
+    return lerp(yStd, yRel, rMix);
+  };
+  const currentElevAtIdx = k => (stageMorphT >= 0.999 ? demTo[k] : lerp(demFrom[k], demTo[k], easeInOut(stageMorphT)));
+  const elevAtKm = (xKm, zKm) => {
+    const fi = clamp01((xKm / HALF_KM) * 0.5 + 0.5) * (GRID - 1);
+    const fj = clamp01((zKm / HALF_KM) * 0.5 + 0.5) * (GRID - 1);
+    const i0 = Math.floor(fi), j0 = Math.floor(fj);
+    const i1 = Math.min(GRID - 1, i0 + 1), j1 = Math.min(GRID - 1, j0 + 1);
+    const tx = fi - i0, tz = fj - j0;
+    const e00 = currentElevAtIdx(j0 * GRID + i0), e10 = currentElevAtIdx(j0 * GRID + i1);
+    const e01 = currentElevAtIdx(j1 * GRID + i0), e11 = currentElevAtIdx(j1 * GRID + i1);
+    const e = lerp(lerp(e00, e10, tx), lerp(e01, e11, tx), tz);
+    return elevMToWorldY(e, reliefMix);
+  };
+
+  const mapTexByFile = new Map(), mapTexByLabel = new Map();
+  for (const { m, img } of mapImgs) {
+    const tex = new THREE.Texture(img);
+    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 16; tex.needsUpdate = true;
+    mapTexByFile.set(m.file, tex); mapTexByLabel.set(m.label, tex);
+  }
+
+  // Three.js Scene (reusing shared WebGLRenderer!)
+  const scene = new THREE.Scene();
+  const G3_BG = 0xB8B5AF, EDGE_H = 0.26, Y_TABLE = -EDGE_H - 0.004;
+  scene.background = new THREE.Color(G3_BG);
+  scene.fog = new THREE.Fog(G3_BG, 32, 84);
+
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(180, 180),
+    new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.92, metalness: 0.0 })
+  );
+  floor.rotation.x = -Math.PI / 2; floor.position.y = Y_TABLE; floor.receiveShadow = true;
+  scene.add(floor);
+
+  // Persistent 3D Museum Place Card in front of the South edge (dynamically updates on live stage morph!)
+  let floorCardMesh = null, floorTextMesh = null, floorInkTx = null;
+  const floorPlacardDisposables = [];
+  function updateFloorPlacard(titleStr) {
+    if (thumbMode || !titleStr) return;
+    const hasHangul = /[\uAC00-\uD7A3]/.test(String(titleStr));
+    const label = hasHangul ? String(titleStr) : String(titleStr).toUpperCase();
+    const sRatio = SLAB_SIZE / 10.8;
+    const tc = document.createElement('canvas');
+    const tctx = tc.getContext('2d');
+    const fSz = hasHangul ? 30 : 34, padX = 42, padY = 26, tracking = hasHangul ? 1.5 : 4.2;
+    const cardFont = hasHangul
+      ? `600 ${fSz}px GS, "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif`
+      : `500 ${fSz}px GSM, monospace`;
+    tctx.font = cardFont;
+    let fullTextW = 0;
+    for (let i = 0; i < label.length; i++) fullTextW += tctx.measureText(label[i]).width + (i < label.length - 1 ? tracking : 0);
+    const cw = Math.max(360, Math.min(1280, Math.ceil(fullTextW + padX * 2)));
+    const ch = Math.ceil(padY * 2 + fSz * 1.25);
+    tc.width = cw; tc.height = ch;
+    tctx.font = cardFont;
+    tctx.textAlign = 'left'; tctx.textBaseline = 'middle';
+    tctx.fillStyle = '#242220';
+    let txX = (cw - fullTextW) * 0.5;
+    for (let i = 0; i < label.length; i++) {
+      tctx.fillText(label[i], txX, ch * 0.5 + 1);
+      txX += tctx.measureText(label[i]).width + tracking;
+    }
+    const nextInkTx = new THREE.CanvasTexture(tc); nextInkTx.colorSpace = THREE.SRGBColorSpace; nextInkTx.anisotropy = 8;
+    const pxToW = 0.0080 * sRatio;
+    const cardW = cw * pxToW, cardD = ch * pxToW, cardH = 0.11 * sRatio;
+
+    if (!floorCardMesh) {
+      const bc = document.createElement('canvas'); bc.width = 128; bc.height = 64;
+      const bg = bc.getContext('2d');
+      bg.fillStyle = '#F5F2EC'; bg.fillRect(0, 0, 128, 64);
+      bg.fillStyle = 'rgba(120, 112, 100, 0.04)';
+      for (let y = 0; y < 64; y += 4) bg.fillRect(0, y, 128, 1);
+      const paperTx = new THREE.CanvasTexture(bc); paperTx.colorSpace = THREE.SRGBColorSpace;
+      const topMat = new THREE.MeshStandardMaterial({ map: paperTx, roughness: 0.90, metalness: 0.0 });
+      const edgeMat = new THREE.MeshStandardMaterial({ map: paperEdgeTex, roughness: 0.88, metalness: 0.0 });
+      floorCardMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), [edgeMat, edgeMat, topMat, edgeMat, edgeMat, edgeMat]);
+      floorCardMesh.castShadow = true; floorCardMesh.receiveShadow = true;
+      scene.add(floorCardMesh);
+
+      floorTextMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(1, 1),
+        new THREE.MeshBasicMaterial({ map: nextInkTx, transparent: true, opacity: 1.0, depthWrite: false })
+      );
+      floorTextMesh.rotation.x = -Math.PI / 2;
+      floorTextMesh.renderOrder = 4;
+      scene.add(floorTextMesh);
+      floorPlacardDisposables.push(paperTx, topMat, edgeMat, floorCardMesh.geometry, floorTextMesh.geometry, floorTextMesh.material);
+    } else {
+      if (floorInkTx) { try { floorInkTx.dispose(); } catch {} }
+      floorTextMesh.material.map = nextInkTx;
+      floorTextMesh.material.needsUpdate = true;
+    }
+    floorInkTx = nextInkTx;
+    floorCardMesh.scale.set(cardW, cardH, cardD);
+    floorCardMesh.position.set(0, Y_TABLE + cardH * 0.5, SLAB_SIZE * 0.5 + 1.05 * sRatio);
+    floorTextMesh.scale.set(cardW, cardD, 1);
+    floorTextMesh.position.set(0, Y_TABLE + cardH + 0.003, SLAB_SIZE * 0.5 + 1.05 * sRatio);
+  }
+  updateFloorPlacard(story.title);
+
+  const slabGeo = new THREE.PlaneGeometry(SLAB_SIZE, SLAB_SIZE, GRID - 1, GRID - 1);
+  slabGeo.rotateX(-Math.PI / 2);
+  const pos = slabGeo.attributes.position;
+  for (let k = 0; k < GRID * GRID; k++) pos.setY(k, elevMToWorldY(currentElevAtIdx(k), reliefMix));
+  if (maskVert) {
+    const N = GRID - 1;
+    cellValid = new Uint8Array(N * N);
+    const kept = [];
+    for (let j = 0; j < N; j++) {
+      for (let i = 0; i < N; i++) {
+        const tl = j * GRID + i, tr = tl + 1, bl = (j + 1) * GRID + i, br = bl + 1;
+        if (maskVert[tl] && maskVert[tr] && maskVert[bl] && maskVert[br]) {
+          cellValid[j * N + i] = 1;
+          kept.push(tl, bl, tr, bl, br, tr);
+        }
+      }
+    }
+    slabGeo.setIndex(kept);
+  }
+  slabGeo.computeVertexNormals();
+
+  const mapEntryByLabel = new Map(mapEntries.map(m => [m.label, m]));
+  const mapEntryByFile = new Map(mapEntries.map(m => [m.file, m]));
+  const isModernEra = lbl => {
+    const entry = mapEntryByLabel.get(String(lbl));
+    if (entry && typeof entry.isModern === 'boolean') return entry.isModern;
+    return lbl === '2026' || lbl === 'Today' || String(lbl).toLowerCase().includes('modern');
+  };
+  let curEra = mapEntries[0]?.label || '2026', prevEra = curEra, eraMix = 1.0;
+  let confTex = null;
+  if (confImg) {
+    confTex = new THREE.Texture(confImg);
+    confTex.colorSpace = THREE.SRGBColorSpace;
+    confTex.anisotropy = 16;
+    confTex.needsUpdate = true;
+  }
+  const initBaseTex = morphTexByStage.plaster?.[activeStage] || mapTexByLabel.get(curEra);
+  const xfadeUniforms = {
+    uMapA: { value: mapTexByLabel.get(curEra) },
+    uMapB: { value: mapTexByLabel.get(curEra) },
+    uBaseTex: { value: initBaseTex },
+    uConfTex: { value: confTex || initBaseTex },
+    uModA: { value: isModernEra(curEra) ? 1.0 : 0.0 },
+    uModB: { value: isModernEra(curEra) ? 1.0 : 0.0 },
+    uMix:  { value: 1.0 },
+    uHistOpacity: { value: 1.0 },
+    uConfOpacity: { value: 0.0 },
+  };
+  const normalTexByStage = {};
+  for (const { k, img } of normalImgs) {
+    const nt = new THREE.Texture(img);
+    nt.colorSpace = THREE.NoColorSpace;
+    nt.anisotropy = 16;
+    nt.needsUpdate = true;
+    normalTexByStage[k] = nt;
+  }
+  const initNormalTex = normalTexByStage[activeStage] || null;
+  const slabMat = new THREE.MeshStandardMaterial({
+    map: mapTexByLabel.get(curEra),
+    normalMap: initNormalTex,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    roughness: 0.88,
+    metalness: 0.0,
+  });
+  slabMat.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, xfadeUniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vSlabUv;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvSlabUv = uv;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec2 vSlabUv;
+        uniform sampler2D uMapA; uniform sampler2D uMapB;
+        uniform sampler2D uBaseTex; uniform sampler2D uConfTex;
+        uniform float uModA; uniform float uModB; uniform float uMix;
+        uniform float uHistOpacity; uniform float uConfOpacity;
+        vec3 gradeModern(vec3 c) {
+          c *= vec3(0.84, 0.82, 0.76);
+          c = pow(max(c, vec3(0.0)), vec3(1.24));
+          float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+          return clamp(mix(vec3(luma), c, 1.38), 0.0, 1.0);
+        }
+      `)
+      .replace('#include <map_fragment>', `
+        vec4 colA = texture2D(uMapA, vSlabUv);
+        vec4 colB = texture2D(uMapB, vSlabUv);
+        if (uModA > 0.5) colA.rgb = gradeModern(colA.rgb);
+        if (uModB > 0.5) colB.rgb = gradeModern(colB.rgb);
+        vec4 mapCol = mix(colA, colB, uMix);
+        if (uHistOpacity < 0.999) {
+          vec4 baseCol = texture2D(uBaseTex, vSlabUv);
+          mapCol.rgb = mix(baseCol.rgb, mapCol.rgb, uHistOpacity);
+        }
+        if (uConfOpacity > 0.005) {
+          vec4 cfCol = texture2D(uConfTex, vSlabUv);
+          mapCol.rgb = mix(mapCol.rgb, cfCol.rgb, cfCol.a * uConfOpacity);
+        }
+        diffuseColor *= mapCol;
+      `);
+  };
+  const slabMesh = new THREE.Mesh(slabGeo, slabMat);
+  slabMesh.castShadow = true; slabMesh.receiveShadow = true;
+  scene.add(slabMesh);
+
+  // Closed sculpted 18-sheet archival paper-stack skirt (follows exact stepped cutout boundary + updates live on morph!)
+  const skirtEdgePairs = [];
+  function buildSkirtGeo(geo, yBot) {
+    const p = geo.attributes.position, verts = [], uvs = [];
+    skirtEdgePairs.length = 0;
+    const addQuad = (a, b, u0, u1) => {
+      skirtEdgePairs.push(a, b);
+      const ax = p.getX(a), ay = p.getY(a), az = p.getZ(a);
+      const bx = p.getX(b), by = p.getY(b), bz = p.getZ(b);
+      const va = Math.max(0.1, (ay - yBot) / EDGE_H), vb = Math.max(0.1, (by - yBot) / EDGE_H);
+      verts.push(ax, ay, az, ax, yBot, az, bx, by, bz,  bx, by, bz, ax, yBot, az, bx, yBot, bz);
+      uvs.push(u0, va, u0, 0, u1, vb,  u1, vb, u0, 0, u1, 0);
+    };
+    if (cellValid) {
+      const N = GRID - 1;
+      const ok = (i, j) => i >= 0 && j >= 0 && i < N && j < N && cellValid[j * N + i];
+      for (let j = 0; j < N; j++) {
+        for (let i = 0; i < N; i++) {
+          if (!ok(i, j)) continue;
+          const tl = j * GRID + i, tr = tl + 1, bl = (j + 1) * GRID + i, br = bl + 1;
+          if (!ok(i, j - 1)) addQuad(tr, tl, (i + 1) / N, i / N);
+          if (!ok(i, j + 1)) addQuad(bl, br, i / N, (i + 1) / N);
+          if (!ok(i + 1, j)) addQuad(br, tr, (j + 1) / N, j / N);
+          if (!ok(i - 1, j)) addQuad(tl, bl, j / N, (j + 1) / N);
+        }
+      }
+    } else {
+      const addSide = indices => {
+        const n = indices.length - 1;
+        for (let k = 0; k < n; k++) addQuad(indices[k], indices[k + 1], k / n, (k + 1) / n);
+      };
+      const south = [], north = [], east = [], west = [];
+      for (let i = 0; i < GRID; i++) { south.push((GRID - 1) * GRID + i); north.push(GRID - 1 - i); }
+      for (let j = 0; j < GRID; j++) { east.push((GRID - 1 - j) * GRID + (GRID - 1)); west.push(j * GRID); }
+      addSide(south); addSide(east); addSide(north); addSide(west);
+    }
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    sg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    sg.computeVertexNormals();
+    return sg;
+  }
+  const skirtGeo = buildSkirtGeo(slabGeo, Y_TABLE);
+  const sideBox = new THREE.Mesh(skirtGeo, new THREE.MeshStandardMaterial({ map: paperEdgeTex, roughness: 0.88 }));
+  sideBox.castShadow = true; sideBox.receiveShadow = true;
+  scene.add(sideBox);
+
+  function syncTerrainMesh() {
+    const p = slabGeo.attributes.position;
+    const u = stageMorphT >= 0.999 ? 1.0 : easeInOut(stageMorphT);
+    for (let k = 0; k < GRID * GRID; k++) {
+      const eM = u >= 1.0 ? demTo[k] : lerp(demFrom[k], demTo[k], u);
+      p.setY(k, elevMToWorldY(eM, reliefMix));
+    }
+    p.needsUpdate = true;
+    slabGeo.computeVertexNormals();
+    const sp = skirtGeo.attributes.position;
+    const su = skirtGeo.attributes.uv;
+    for (let q = 0; q < skirtEdgePairs.length; q += 2) {
+      const a = skirtEdgePairs[q], b = skirtEdgePairs[q + 1];
+      const ay = p.getY(a), by = p.getY(b);
+      const va = Math.max(0.1, (ay - Y_TABLE) / EDGE_H), vb = Math.max(0.1, (by - Y_TABLE) / EDGE_H);
+      const baseV = (q / 2) * 6;
+      sp.setY(baseV + 0, ay); sp.setY(baseV + 2, by); sp.setY(baseV + 3, by);
+      su.setY(baseV + 0, va); su.setY(baseV + 2, vb); su.setY(baseV + 3, vb);
+    }
+    sp.needsUpdate = true; su.needsUpdate = true;
+    if (activePlace && holoGroup.visible) {
+      const yG = elevAtKm(activePlace.xKm, activePlace.zKm);
+      holoGroup.position.y = yG;
+      pinLight.position.y = yG + 0.24;
+    }
+    if (typeof syncSiteOverlaysTerrain === 'function') syncSiteOverlaysTerrain();
+    if (analysisTools) analysisTools.syncTerrain();
+  }
+
+  // Discrete engraved grey floor scale bar flat on the lower-right floor beside the tile
+  {
+    const kmSpan = Math.round(HALF_KM * 2 * 10) / 10;
+    const kmStr = Number.isInteger(kmSpan) ? `${kmSpan}` : kmSpan.toFixed(1);
+    const sc = document.createElement('canvas'); sc.width = 512; sc.height = 96;
+    const sg = sc.getContext('2d');
+    const ink = 'rgba(46, 43, 39, 0.52)';
+    sg.strokeStyle = ink; sg.lineWidth = 2.2;
+    const barW = 144, barX0 = 16, barX1 = barX0 + barW, barY = 34;
+    sg.beginPath();
+    sg.moveTo(barX0, barY - 7); sg.lineTo(barX0, barY); sg.lineTo(barX1, barY); sg.lineTo(barX1, barY - 7);
+    sg.moveTo(barX0 + barW * 0.5, barY - 4); sg.lineTo(barX0 + barW * 0.5, barY);
+    sg.stroke();
+    sg.font = '500 21px GSM, monospace'; sg.fillStyle = ink; sg.textAlign = 'left'; sg.textBaseline = 'top';
+    sg.fillText(`${kmStr} × ${kmStr} KM`, barX0, barY + 12);
+    const scTex = new THREE.CanvasTexture(sc); scTex.colorSpace = THREE.SRGBColorSpace; scTex.anisotropy = 16;
+    const scMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.6, 0.49),
+      new THREE.MeshBasicMaterial({ map: scTex, transparent: true, depthWrite: false })
+    );
+    scMesh.rotation.x = -Math.PI / 2;
+    scMesh.position.set(SLAB_SIZE * 0.5 + 1.55, Y_TABLE + 0.008, SLAB_SIZE * 0.30);
+    scene.add(scMesh);
+  }
+
+  const sun = new THREE.DirectionalLight(0xFFF6E6, 2.20);
+  sun.position.set(-13.5, 7.6, 5.2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.camera.left = -12.5; sun.shadow.camera.right = 12.5; sun.shadow.camera.top = 12.5; sun.shadow.camera.bottom = -12.5;
+  sun.shadow.bias = 0.0; sun.shadow.normalBias = 0.02; scene.add(sun);
+  const fill = new THREE.HemisphereLight(0xFAF4EA, 0x8A7F70, 0.72); scene.add(fill);
+  const amb = new THREE.AmbientLight(0xFFF8EE, 0.28); scene.add(amb);
+  const pinLight = new THREE.PointLight(0xFFFBF2, 0.0, 2.2, 2.0); scene.add(pinLight);
+
+  // Borderless 3D Smoked-Glass Caption Panel
+  const holoGroup = new THREE.Group(); holoGroup.visible = false; scene.add(holoGroup);
+  const holoCanvas = document.createElement('canvas'); holoCanvas.width = 1024; holoCanvas.height = 128;
+  const holoCtx = holoCanvas.getContext('2d');
+  let holoTex = new THREE.CanvasTexture(holoCanvas); holoTex.colorSpace = THREE.SRGBColorSpace;
+  const holoMat = new THREE.MeshBasicMaterial({ map: holoTex, transparent: true, side: THREE.DoubleSide, depthWrite: true });
+  const holoPanel = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), holoMat); holoGroup.add(holoPanel);
+  const holoStemH = 0.36;
+  const holoStem = new THREE.Mesh(new THREE.CylinderGeometry(0.0022, 0.0022, holoStemH, 8), new THREE.MeshBasicMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0.88 }));
+  holoStem.position.set(0, holoStemH * 0.5, 0); holoGroup.add(holoStem);
+  const pinCore = new THREE.Mesh(new THREE.SphereGeometry(0.010, 20, 20), new THREE.MeshBasicMaterial({ color: 0xFFFFFF, transparent: true, opacity: 1.0 }));
+  pinCore.position.set(0, 0.010, 0); holoGroup.add(pinCore);
+  const setHoloOpacity = a => {
+    holoMat.opacity = a;
+    holoStem.material.opacity = 0.88 * a;
+    pinCore.material.opacity = a;
+  };
+
+  function wrapBalancedLines(str, maxSingle = 28) {
+    const clean = String(str || '').trim();
+    if (clean.length <= maxSingle) return [clean];
+    const words = clean.split(/\s+/);
+    if (words.length < 2) return [clean];
+    let bestIdx = 1, bestDiff = 1e9;
+    for (let i = 1; i < words.length; i++) {
+      const l1 = words.slice(0, i).join(' '), l2 = words.slice(i).join(' ');
+      const diff = Math.abs(l1.length - l2.length);
+      if (diff < bestDiff) { bestDiff = diff; bestIdx = i; }
+    }
+    return [words.slice(0, bestIdx).join(' '), words.slice(bestIdx).join(' ')];
+  }
+
+  let lastHoloKey = '';
+  function renderHoloPanel(text, xKm, zKm, yawDeg, prog = 1.0) {
+    const key = `${text}|${Math.round(prog * 40)}`;
+    if (key !== lastHoloKey) {
+      lastHoloKey = key;
+      const fSz = 34, padX = 28, padY = 18, lineH = Math.round(fSz * 1.32);
+      const lines = wrapBalancedLines(text, 28);
+      const holoFont = `500 ${fSz}px GS, "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif`;
+      holoCtx.font = holoFont;
+      const maxW = Math.max(...lines.map(l => holoCtx.measureText(l).width));
+      const cw = Math.min(1320, Math.ceil(maxW + padX * 2));
+      const ch = Math.ceil(padY * 2 + lines.length * lineH);
+      if (holoCanvas.width !== cw || holoCanvas.height !== ch) {
+        holoCanvas.width = cw; holoCanvas.height = ch;
+        holoTex.dispose(); holoTex = new THREE.CanvasTexture(holoCanvas); holoTex.colorSpace = THREE.SRGBColorSpace; holoTex.anisotropy = 16;
+        holoMat.map = holoTex; holoMat.needsUpdate = true;
+      }
+      holoCtx.clearRect(0, 0, cw, ch);
+      const g = holoCtx.createLinearGradient(0, 0, 0, ch);
+      g.addColorStop(0.0, 'rgba(14, 14, 16, 0.58)'); g.addColorStop(1.0, 'rgba(16, 15, 14, 0.64)');
+      holoCtx.fillStyle = g; holoCtx.fillRect(0, 0, cw, ch);
+      const totalChars = lines.reduce((a, l) => a + l.length, 0);
+      let rem = Math.max(0, Math.round(totalChars * prog));
+      holoCtx.font = holoFont; holoCtx.textAlign = 'left'; holoCtx.textBaseline = 'middle';
+      holoCtx.fillStyle = '#FFFFFF';
+      lines.forEach((ln, li) => {
+        if (rem <= 0) return;
+        const sub = ln.slice(0, rem);
+        rem -= ln.length;
+        holoCtx.fillText(sub, padX, padY + lineH * (li + 0.5));
+      });
+      holoTex.needsUpdate = true;
+      const pxToW = 0.00150;
+      holoPanel.scale.set(cw * pxToW, ch * pxToW, 1);
+      holoPanel.position.set(0, holoStemH + (ch * pxToW) * 0.5, 0);
+    }
+    const xW = xKm * KM_TO_WORLD, zW = zKm * KM_TO_WORLD, yG = elevAtKm(xKm, zKm);
+    holoGroup.position.set(xW, yG, zW);
+    holoGroup.rotation.y = yawDeg * Math.PI / 180;
+    holoGroup.visible = true;
+    pinLight.position.set(xW, yG + 0.24, zW);
+  }
+
+  const camera = new THREE.PerspectiveCamera(33.5, viewportEl.clientWidth / viewportEl.clientHeight, 0.12, 140);
+  const restCam = thumbMode
+    ? { lx: 0, lz: 0, ly: 0.04, dist: 24.2, elev: 56, azim: 0 }
+    : { lx: 0, lz: 0, ly: 0.05, dist: 19.5, elev: 48, azim: 0 };
+  const cam = handoffCam ? { ...handoffCam } : { ...restCam };
+  if (thumbMode) {
+    camera.fov = 32.5; camera.updateProjectionMatrix();
+    document.querySelectorAll('.top-left, .top-center, .top-right, #horizonDock').forEach(el => { el.style.display = 'none'; });
+  }
+  const tgt = { ...restCam };
+  let activePlace = null, dimAlpha = 0, targetDim = 0;
+
+  // Zero-dependency Web Audio engine (pre-created in preloadPlaceData so mountPlace has ZERO async gap!)
+  bindMuteBtn(paperAudio);
+
+  function syncMapNodeHighlight(activeLabel = null) {
+    document.querySelectorAll('.map-node').forEach(b => b.classList.toggle('active', Boolean(activeLabel) && b.dataset.era === activeLabel));
+  }
+
+  function resolveRuntimeEraTex(label) {
+    const entry = mapEntryByLabel.get(String(label));
+    if (entry?.morphKind && hasMorph && morphTexByStage[entry.morphKind]?.[activeStage]) {
+      return morphTexByStage[entry.morphKind][activeStage];
+    }
+    return mapTexByLabel.get(String(label));
+  }
+
+  let analysisTools = null;
+
+  function setEraExplorer(label, highlightNode = false) {
+    const clean = label === 'Today' ? '2026' : String(label);
+    if (!mapTexByLabel.has(clean)) return;
+    const nextTex = resolveRuntimeEraTex(clean);
+    if (clean !== curEra || xfadeUniforms.uMapB.value !== nextTex) {
+      const prevTex = xfadeUniforms.uMapB.value || mapTexByLabel.get(curEra);
+      prevEra = curEra; curEra = clean; eraMix = 0.0;
+      xfadeUniforms.uMapA.value = prevTex;
+      xfadeUniforms.uMapB.value = nextTex;
+      xfadeUniforms.uModA.value = isModernEra(prevEra) ? 1.0 : 0.0;
+      xfadeUniforms.uModB.value = isModernEra(curEra) ? 1.0 : 0.0;
+    }
+    syncMapNodeHighlight(highlightNode ? curEra : null);
+    if (analysisTools) analysisTools.syncEra();
+  }
+
+  // Wire Top-Center Live Stage Morph Pill (A <-> B-1 <-> B-2)
+  const stageMorphPill = document.getElementById('stageMorphPill');
+  const syncStageButtons = () => {
+    if (!stageMorphPill) return;
+    stageMorphPill.querySelectorAll('.stage-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.stage === activeStage);
+    });
+  };
+  function morphToStage(nextKey) {
+    if (!hasMorph || !demByStage[nextKey] || nextKey === activeStage) return;
+    // Snapshot current interpolated heights so mid-morph interruptions stay seamless
+    const snap = new Float32Array(GRID * GRID);
+    const u = stageMorphT >= 0.999 ? 1.0 : easeInOut(stageMorphT);
+    for (let k = 0; k < GRID * GRID; k++) snap[k] = u >= 1.0 ? demTo[k] : lerp(demFrom[k], demTo[k], u);
+    demFrom = snap;
+    demTo = demByStage[nextKey];
+    stageMorphT = 0.0;
+    activeStage = nextKey;
+    syncStageButtons();
+    const stageTitles = {
+      a: '군수리사지 A · 백제 직전 자연면',
+      b1: '군수리사지 B-1 · 백제 최초 사용면',
+      b2: '군수리사지 B-2 · 백제 최후 사용면',
+      now: '군수리사지 현재 · 현 지표 LiDAR',
+    };
+    if (stageTitles[nextKey]) {
+      document.getElementById('placeTitle').textContent = stageTitles[nextKey];
+      updateFloorPlacard(stageTitles[nextKey]);
+    }
+    if (normalTexByStage[nextKey]) {
+      slabMat.normalMap = normalTexByStage[nextKey];
+      slabMat.needsUpdate = true;
+    }
+    if (morphTexByStage.plaster?.[nextKey]) {
+      xfadeUniforms.uBaseTex.value = morphTexByStage.plaster[nextKey];
+    }
+    // If viewing plaster or delta-Z layer, crossfade texture to match the new stage!
+    const curEntry = mapEntryByLabel.get(curEra);
+    if (curEntry?.morphKind && morphTexByStage[curEntry.morphKind]?.[activeStage]) {
+      const nextTex = morphTexByStage[curEntry.morphKind][activeStage];
+      xfadeUniforms.uMapA.value = xfadeUniforms.uMapB.value;
+      xfadeUniforms.uMapB.value = nextTex;
+      eraMix = 0.0;
+    }
+    if (typeof syncSiteCardActiveStage === 'function') syncSiteCardActiveStage();
+    if (analysisTools) analysisTools.syncStage();
+  }
+  if (stageMorphPill) {
+    stageMorphPill.classList.toggle('show', hasMorph && !thumbMode);
+    syncStageButtons();
+    stageMorphPill.querySelectorAll('.stage-btn').forEach(btn => {
+      btn.onclick = e => {
+        e.stopPropagation();
+        morphToStage(btn.dataset.stage);
+      };
+    });
+  }
+
+  // Option C: Hierarchical Major Archaeological Sites (3D Hairline Pins + Terrain-Draped Polygons + 4-Stage Info Card)
+  const majorSites = Array.isArray(majorSitesData?.sites) ? majorSitesData.sites : [];
+  const siteLabelsLayer = document.getElementById('siteLabelsLayer');
+  const siteCardEl = document.getElementById('siteCard');
+  if (siteLabelsLayer) siteLabelsLayer.innerHTML = '';
+  if (siteCardEl) { siteCardEl.classList.remove('open'); siteCardEl.innerHTML = ''; }
+
+  const sitePolyGroup = new THREE.Group();
+  const sitePinGroup = new THREE.Group();
+  scene.add(sitePolyGroup);
+  scene.add(sitePinGroup);
+
+  const siteOverlayItems = [];
+  const siteDisposables = [];
+  let selectedSiteId = null;
+  let siteLabelsEnabled = true;
+  let sitePolysEnabled = true;
+  const _projV = new THREE.Vector3();
+
+  function syncSiteSelectionVisuals() {
+    for (const item of siteOverlayItems) {
+      const isSel = selectedSiteId === item.site.id;
+      const hasSel = Boolean(selectedSiteId);
+      if (item.pillEl) {
+        item.pillEl.classList.toggle('active', isSel);
+        item.pillEl.classList.toggle('dimmed', hasSel && !isSel);
+      }
+      for (const ln of item.polyLines) {
+        ln.material.opacity = hasSel ? (isSel ? 1.0 : 0.30) : (item.site.tier === 1 ? 0.90 : 0.72);
+      }
+      item.stemMat.opacity = hasSel ? (isSel ? 0.96 : 0.32) : (item.site.tier === 1 ? 0.80 : 0.58);
+      item.dotMat.opacity = hasSel ? (isSel ? 1.0 : 0.42) : 0.95;
+    }
+  }
+
+  function syncSiteCardActiveStage() {
+    if (!siteCardEl || !selectedSiteId) return;
+    siteCardEl.querySelectorAll('.site-elev-row').forEach(row => {
+      row.classList.toggle('active', row.dataset.stage === activeStage);
+    });
+  }
+
+  function clearSelectedSite() {
+    selectedSiteId = null;
+    if (siteCardEl) {
+      siteCardEl.classList.remove('open');
+      siteCardEl.innerHTML = '';
+    }
+    syncSiteSelectionVisuals();
+  }
+
+  const fmtDz = v => {
+    const n = Number(v || 0);
+    const sign = n > 0.005 ? '+' : '';
+    return `${sign}${n.toFixed(2)} m`;
+  };
+
+  let siteCardMetricMode = 'mean'; // 'mean' | 'anchor'
+  function renderSiteCard(site, forceMode = null) {
+    if (!siteCardEl || !site) return;
+    const hasAnchor = Boolean(site.elevAnchor && typeof site.elevAnchor.a === 'number');
+    const largeSpread = hasAnchor && Math.abs((site.elev?.a ?? 0) - (site.elevAnchor?.a ?? 0)) > 1.2;
+    if (forceMode) siteCardMetricMode = forceMode;
+    else siteCardMetricMode = largeSpread ? 'anchor' : 'mean';
+
+    const srcElev = (siteCardMetricMode === 'anchor' && hasAnchor) ? site.elevAnchor : site.elev;
+    const d1 = (srcElev?.b1 ?? 0) - (srcElev?.a ?? 0);
+    const d2 = (srcElev?.b2 ?? 0) - (srcElev?.b1 ?? 0);
+    const d3 = (srcElev?.now ?? 0) - (srcElev?.b2 ?? 0);
+    const rows = [
+      { key: 'a', label: 'A · 백제 직전 자연면', val: srcElev?.a, dz: '기준면' },
+      { key: 'b1', label: 'B-1 · 백제 최초면', val: srcElev?.b1, dz: fmtDz(d1), pos: d1 > 0.05 },
+      { key: 'b2', label: 'B-2 · 백제 최후면', val: srcElev?.b2, dz: fmtDz(d2), pos: d2 > 0.05 },
+      { key: 'now', label: '현재 · 현 지표 LiDAR', val: srcElev?.now, dz: fmtDz(d3), pos: d3 > 0.05 },
+    ];
+    const basisNote = siteCardMetricMode === 'anchor'
+      ? `중심 지점 표고 (사적 구역 평균 A ${Number(site.elev?.a).toFixed(2)} m)`
+      : (hasAnchor ? `구역 평균 표고 (중심 지점 A ${Number(site.elevAnchor?.a).toFixed(2)} m)` : '10 cm DEM 구역 평균 표고');
+    siteCardEl.innerHTML = `
+      <div class="site-card-hdr">
+        <div class="site-card-title-wrap">
+          <div class="site-card-title">
+            <span class="site-card-dot" style="background:${site.color};"></span>
+            <span>${site.name}</span>
+          </div>
+          <div class="site-card-meta">${site.designation} · ${site.category} · ${Number(site.areaHa).toFixed(2)} ha</div>
+        </div>
+        <button id="siteCardCloseBtn" class="icon-btn site-card-close" title="닫기 (Esc)">×</button>
+      </div>
+      <p class="site-card-desc">${site.summary}</p>
+      ${hasAnchor ? `
+        <div class="site-mode-seg">
+          <button class="site-mode-btn ${siteCardMetricMode === 'anchor' ? 'active' : ''}" data-mode="anchor">중심 지점</button>
+          <button class="site-mode-btn ${siteCardMetricMode === 'mean' ? 'active' : ''}" data-mode="mean">구역 평균</button>
+        </div>
+      ` : ''}
+      <div class="site-elev-tbl">
+        ${rows.map(r => `
+          <button class="site-elev-row ${r.key === activeStage ? 'active' : ''}" data-stage="${r.key}" title="${r.label}으로 실시간 3D 지형 모핑">
+            <span>${r.label}</span>
+            <span class="site-elev-val">${Number(r.val).toFixed(2)} m</span>
+            <span class="site-elev-dz ${r.pos ? 'pos' : ''}">${r.dz}</span>
+          </button>
+        `).join('')}
+      </div>
+      <div class="site-card-foot">EPSG:5186 (${Math.round(site.E)}, ${Math.round(site.N)}) · ${basisNote} · 단계 클릭 시 모핑</div>
+    `;
+    siteCardEl.classList.add('open');
+    siteCardEl.onclick = e => e.stopPropagation();
+    const closeBtn = siteCardEl.querySelector('#siteCardCloseBtn');
+    if (closeBtn) closeBtn.onclick = e => { e.stopPropagation(); clearSelectedSite(); };
+    siteCardEl.querySelectorAll('.site-mode-btn').forEach(btn => {
+      btn.onclick = e => {
+        e.stopPropagation();
+        renderSiteCard(site, btn.dataset.mode);
+      };
+    });
+    siteCardEl.querySelectorAll('.site-elev-row').forEach(btn => {
+      btn.onclick = e => {
+        e.stopPropagation();
+        morphToStage(btn.dataset.stage);
+      };
+    });
+  }
+
+  function selectMajorSite(site) {
+    if (!site || studioActive) return;
+    if (filmPlaying || filmActive) exitFilmToExplore();
+    if (activePlace) clearPlacePin();
+    selectedSiteId = site.id;
+    syncSiteSelectionVisuals();
+    renderSiteCard(site);
+    const yG = elevAtKm(site.xKm, site.zKm);
+    tgt.lx = site.xKm * KM_TO_WORLD;
+    tgt.lz = site.zKm * KM_TO_WORLD;
+    tgt.ly = yG + 0.05;
+    tgt.dist = site.areaHa > 15 ? 9.8 : 7.4;
+    tgt.elev = 40;
+    syncViewSeg(false);
+  }
+
+  for (const site of majorSites) {
+    const stemH = site.tier === 1 ? 0.42 : 0.30;
+    const xW = site.xKm * KM_TO_WORLD;
+    const zW = site.zKm * KM_TO_WORLD;
+    const yG = elevAtKm(site.xKm, site.zKm);
+
+    const pinG = new THREE.Group();
+    pinG.position.set(xW, yG, zW);
+    const stemGeo = new THREE.CylinderGeometry(0.0042, 0.0042, stemH, 6);
+    const stemMat = new THREE.MeshBasicMaterial({ color: 0xFFFDF8, transparent: true, opacity: site.tier === 1 ? 0.80 : 0.58 });
+    const stemMesh = new THREE.Mesh(stemGeo, stemMat);
+    stemMesh.position.y = stemH * 0.5 + 0.012;
+    pinG.add(stemMesh);
+
+    const dotGeo = new THREE.SphereGeometry(site.tier === 1 ? 0.028 : 0.022, 12, 12);
+    const dotMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(site.color), transparent: true, opacity: 0.95 });
+    const dotMesh = new THREE.Mesh(dotGeo, dotMat);
+    dotMesh.position.y = 0.022;
+    pinG.add(dotMesh);
+
+    const capGeo = new THREE.SphereGeometry(0.014, 10, 10);
+    const capMesh = new THREE.Mesh(capGeo, stemMat);
+    capMesh.position.y = stemH + 0.012;
+    pinG.add(capMesh);
+
+    sitePinGroup.add(pinG);
+    siteDisposables.push(stemGeo, stemMat, dotGeo, dotMat, capGeo);
+
+    const polyLines = [];
+    for (const ring of (site.polygons || [])) {
+      if (!ring || ring.length < 3) continue;
+      const verts = new Float32Array(ring.length * 3);
+      for (let i = 0; i < ring.length; i++) {
+        const [rx, rz] = ring[i];
+        verts[i * 3 + 0] = rx * KM_TO_WORLD;
+        verts[i * 3 + 1] = elevAtKm(rx, rz) + 0.022;
+        verts[i * 3 + 2] = rz * KM_TO_WORLD;
+      }
+      const pGeo = new THREE.BufferGeometry();
+      pGeo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+      const pMat = new THREE.LineBasicMaterial({
+        color: new THREE.Color(site.color),
+        transparent: true,
+        opacity: site.tier === 1 ? 0.90 : 0.72,
+      });
+      const line = new THREE.LineLoop(pGeo, pMat);
+      line.renderOrder = 3;
+      line.userData.ringKm = ring;
+      sitePolyGroup.add(line);
+      polyLines.push(line);
+      siteDisposables.push(pGeo, pMat);
+    }
+
+    let pillEl = null;
+    if (siteLabelsLayer && !thumbMode) {
+      pillEl = document.createElement('button');
+      pillEl.className = `site-pill tier-${site.tier}`;
+      pillEl.dataset.siteId = site.id;
+      pillEl.innerHTML = `<span class="site-dot" style="background:${site.color};"></span><span>${site.shortName || site.name}</span>`;
+      pillEl.title = `${site.name} (${site.designation}) · 클릭하여 4단계 표고 확인`;
+      pillEl.onmousedown = e => e.stopPropagation();
+      pillEl.onclick = e => {
+        e.stopPropagation();
+        if (selectedSiteId === site.id) clearSelectedSite();
+        else selectMajorSite(site);
+      };
+      siteLabelsLayer.appendChild(pillEl);
+    }
+
+    siteOverlayItems.push({ site, stemH, xW, zW, pinG, stemMat, dotMat, polyLines, pillEl });
+  }
+
+  function syncSiteOverlaysTerrain() {
+    for (const item of siteOverlayItems) {
+      item.pinG.position.y = elevAtKm(item.site.xKm, item.site.zKm);
+      for (const line of item.polyLines) {
+        const ring = line.userData.ringKm;
+        const attr = line.geometry.attributes.position;
+        for (let i = 0; i < ring.length; i++) {
+          attr.setY(i, elevAtKm(ring[i][0], ring[i][1]) + 0.022);
+        }
+        attr.needsUpdate = true;
+      }
+    }
+  }
+
+  function updateSiteLabelPositions() {
+    const showPins = Boolean(siteLabelsEnabled && siteOverlayItems.length && !thumbMode && !studioActive && !filmPlaying && !exporting);
+    const showPolys = Boolean(sitePolysEnabled && siteOverlayItems.length && !thumbMode && !exporting);
+    sitePinGroup.visible = showPins;
+    sitePolyGroup.visible = showPolys;
+    if (!siteLabelsLayer) return;
+    if (!showPins) {
+      siteLabelsLayer.style.display = 'none';
+      return;
+    }
+    siteLabelsLayer.style.display = '';
+    const vw = viewportEl.clientWidth, vh = viewportEl.clientHeight;
+    const vpRect = viewportEl.getBoundingClientRect();
+    const cardOpen = siteCardEl?.classList.contains('open');
+    const cardRect = cardOpen ? siteCardEl.getBoundingClientRect() : null;
+    const anEl = document.getElementById('analysisPanel');
+    const anRect = anEl?.classList.contains('open') ? anEl.getBoundingClientRect() : null;
+    const hitsBox = (x, y, box, padX = 48, padY = 26) => {
+      if (!box) return false;
+      const bx0 = box.left - vpRect.left - padX, bx1 = box.right - vpRect.left + padX;
+      const by0 = box.top - vpRect.top - padY, by1 = box.bottom - vpRect.top + padY;
+      return x >= bx0 && x <= bx1 && y >= by0 && y <= by1;
+    };
+    for (const item of siteOverlayItems) {
+      const el = item.pillEl;
+      if (!el) continue;
+      _projV.set(item.xW, item.pinG.position.y + item.stemH + 0.04, item.zW);
+      _projV.project(camera);
+      if (_projV.z > 1.0 || _projV.z < -1.0 || _projV.x < -1.08 || _projV.x > 1.08 || _projV.y < -1.08 || _projV.y > 1.08) {
+        el.style.display = 'none';
+        continue;
+      }
+      const sx = (_projV.x * 0.5 + 0.5) * vw;
+      const sy = (-_projV.y * 0.5 + 0.5) * vh;
+      const isSelected = selectedSiteId === item.site.id;
+      const hitsNavCtrl = sx > vw - 86 && sy > vh - 210;
+      if (sx < 28 || sx > vw - 28 || sy < 64 || sy > vh - 86 || hitsNavCtrl || (!isSelected && (hitsBox(sx, sy, cardRect) || hitsBox(sx, sy, anRect)))) {
+        el.style.display = 'none';
+        continue;
+      }
+      el.style.display = 'inline-flex';
+      el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+    }
+  }
+
+  // Chronological events (pure caption-only UX — zero separate title vs subtitle!)
+  const places = (story.explorePlaces || story.historicalEvents || []).map(p => ({
+    year: p.year || '', caption: p.caption || '', xKm: p.xKm, zKm: p.zKm,
+    era: p.era === 'Today' ? '2026' : (p.era || mapEntries[0]?.label || '2026'),
+    elev: p.elev, azim: p.azim, yearNum: parseYearNum(p.year),
+  })).sort((a, b) => a.yearNum - b.yearNum);
+
+  // Unified chronological timeline stops (Map Edition nodes + Event Dots in exact rail order!)
+  let timelineStops = [];
+  let activeStopIdx = -1;
+  function rebuildTimelineStops() {
+    timelineStops = [];
+    if (!mapEntries.length) return;
+    const firstYr = mapEntries[0].yearNum;
+    for (const pl of places.filter(p => p.yearNum < firstYr)) {
+      timelineStops.push({ kind: 'event', place: pl, yearNum: pl.yearNum });
+    }
+    for (let mi = 0; mi < mapEntries.length; mi++) {
+      const m = mapEntries[mi];
+      timelineStops.push({ kind: 'map', label: m.label, yearNum: m.yearNum });
+      const yrA = m.yearNum;
+      const yrB = mi < mapEntries.length - 1 ? mapEntries[mi + 1].yearNum : 9999;
+      for (const pl of places.filter(p => p.yearNum >= yrA && p.yearNum < yrB)) {
+        timelineStops.push({ kind: 'event', place: pl, yearNum: pl.yearNum });
+      }
+    }
+  }
+
+  let beforePlaceFocusHook = null;
+  const PLAY_SVG = '<svg class="ico" viewBox="0 0 24 24" style="margin-left:1px;"><path d="M8 5v14l11-7z"/></svg>';
+  const PAUSE_SVG = '<svg class="ico" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>';
+
+  // --- Unified C-infinity Film Playback Engine + Universal Global Pacing ---
+  let pacing = loadGlobalPacing();
+  let studioActive = false, editorCleanup = null;
+  let studioFilterFn = null, studioOnTimeSync = null, studioOnPlanRebuilt = null, studioPathOverview = false;
+  let activePlan = null, railAnchors = [];
+  let filmPlaying = false, filmActive = false, curT = 0, lastAudioEvKey = '';
+
+  const matchPlaceEvent = (pl, evs) => (evs || []).find(ev =>
+    (Math.abs((ev.xKm ?? 0) - (pl.xKm ?? 0)) < 0.08 && Math.abs((ev.zKm ?? 0) - (pl.zKm ?? 0)) < 0.08 && parseYearNum(ev.year) === pl.yearNum) ||
+    String(ev.caption || '').toLowerCase() === String(pl.caption || '').toLowerCase()
+  );
+
+  function computeRailAnchors() {
+    const dur = Math.max(1, activePlan?.duration || 75);
+    const pts = [{ t: 0, pct: 3 }];
+    const rail = document.getElementById('horizonRail');
+    if (rail && activePlan) {
+      const evs = activePlan.events || [];
+      if (evs.length) {
+        // Anchor playhead strictly to chronological active Event Dots (guaranteed monotonic in both t and pct!)
+        const dotEls = Array.from(rail.querySelectorAll('.ev-dot-hit'));
+        for (const ev of evs) {
+          const matchEl = dotEls.find(el => el._place && matchPlaceEvent(el._place, [ev]));
+          if (matchEl && typeof matchEl._pct === 'number') {
+            pts.push({ t: Math.min(ev.tEnd - 0.3, ev.tStart + 0.4), pct: matchEl._pct });
+          }
+        }
+      } else {
+        // When Places are toggled off (pure map tour), anchor cleanly to Map Year Pills
+        const mapEls = Array.from(rail.querySelectorAll('.map-node'));
+        for (const m of (activePlan.maps || [])) {
+          if (!(m.t > 0)) continue;
+          const entry = mapEntryByFile.get(m.file);
+          const match = String(m.file || '').match(/(\d{4})/);
+          const lbl = entry?.label || m.label || (String(m.file || '').includes('modern') ? '2026' : (match ? match[1] : ''));
+          const mEl = mapEls.find(el => el.dataset.era === lbl);
+          if (mEl && typeof mEl._pct === 'number') {
+            pts.push({ t: m.t, pct: mEl._pct });
+          }
+        }
+      }
+    }
+    pts.push({ t: dur, pct: 97 });
+    pts.sort((a, b) => a.t - b.t);
+    const clean = [pts[0]];
+    for (let i = 1; i < pts.length; i++) {
+      const prev = clean[clean.length - 1];
+      if (pts[i].t - prev.t < 0.05) continue;
+      if (pts[i].pct <= prev.pct + 0.05) continue;
+      clean.push({ t: pts[i].t, pct: Math.min(97, pts[i].pct) });
+    }
+    if (clean.length < 2) clean.push({ t: dur, pct: 97 });
+    clean[clean.length - 1] = { t: dur, pct: 97 };
+    railAnchors = clean;
+  }
+
+  function timeToRailPct(t) {
+    if (!railAnchors.length) return 3;
+    if (t <= railAnchors[0].t) return railAnchors[0].pct;
+    const last = railAnchors[railAnchors.length - 1];
+    if (t >= last.t) return last.pct;
+    for (let i = 0; i < railAnchors.length - 1; i++) {
+      const a = railAnchors[i], b = railAnchors[i + 1];
+      if (t >= a.t && t <= b.t) {
+        const u = (t - a.t) / Math.max(1e-6, b.t - a.t);
+        return lerp(a.pct, b.pct, u);
+      }
+    }
+    return last.pct;
+  }
+
+  function railPctToTime(pct) {
+    if (!railAnchors.length) return 0;
+    if (pct <= railAnchors[0].pct) return railAnchors[0].t;
+    const last = railAnchors[railAnchors.length - 1];
+    if (pct >= last.pct) return last.t;
+    for (let i = 0; i < railAnchors.length - 1; i++) {
+      const a = railAnchors[i], b = railAnchors[i + 1];
+      if (pct >= a.pct && pct <= b.pct) {
+        const u = (pct - a.pct) / Math.max(1e-6, b.pct - a.pct);
+        return lerp(a.t, b.t, u);
+      }
+    }
+    return last.t;
+  }
+
+  function syncDotExclusionUI() {
+    document.querySelectorAll('#horizonRail .ev-dot-hit').forEach(btn => {
+      const excluded = Boolean(studioActive && studioFilterFn && !studioFilterFn(btn._place));
+      btn.classList.toggle('excluded', excluded);
+    });
+  }
+
+  const fmtClock = sec => {
+    const s = Math.max(0, Math.round(Number(sec) || 0));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  };
+  const dockTimecodeEl = document.getElementById('dockTimecode');
+  function syncDockTimecode() {
+    if (!dockTimecodeEl) return;
+    const dur = activePlan?.duration || 0;
+    const shownT = (filmActive || studioActive || curT > 0.05) ? curT : 0;
+    dockTimecodeEl.innerHTML = `<span class="tc-cur">${fmtClock(shownT)}</span> / ${fmtClock(dur)}`;
+  }
+
+  function rebuildPlan(overrideEvents = null, opts = {}) {
+    const rawEvents = overrideEvents !== null
+      ? overrideEvents
+      : (studioActive ? (story.historicalEvents || []) : places);
+    const showPlaces = opts.showPlaces !== undefined
+      ? opts.showPlaces
+      : (studioActive ? (story.studioSettings?.showPlaces !== false) : true);
+    activePlan = buildFlightPlan(rawEvents, story, {
+      cameraSpeed: pacing.cameraSpeed,
+      captionHold: pacing.captionHold,
+      showPlaces,
+      elevAtKm,
+      kmToWorld: KM_TO_WORLD,
+      applyToStory: Boolean(opts.applyToStory),
+    });
+    computeRailAnchors();
+    syncDotExclusionUI();
+    curT = clamp(curT, 0, activePlan.duration || 75);
+    if (filmActive || studioActive) {
+      const ph = document.getElementById('railPlayhead');
+      if (ph) ph.style.left = `${timeToRailPct(curT)}%`;
+    }
+    syncDockTimecode();
+    if (studioOnPlanRebuilt) studioOnPlanRebuilt(activePlan);
+    return activePlan;
+  }
+
+  const portraitDistScale = d => {
+    if (camera.aspect >= 0.92) return 1.0;
+    const wideScale = clamp(0.72 / camera.aspect, 1.0, 1.38);
+    const closeScale = clamp(0.66 / camera.aspect, 1.0, 1.22);
+    return lerp(closeScale, wideScale, smoothstep(8.0, 26.0, d));
+  };
+
+  function syncFilmTime(t, instant = false) {
+    if (!activePlan) rebuildPlan();
+    const dur = activePlan.duration || 75;
+    curT = clamp(t, 0, dur);
+    filmActive = true;
+    const c = sampleFlightCam(activePlan.flightPath, curT, KM_TO_WORLD);
+    if (studioOnTimeSync) studioOnTimeSync(curT, c);
+
+    if (!studioPathOverview) {
+      tgt.elev = c.elev; tgt.azim = c.azim; tgt.dist = c.dist * portraitDistScale(c.dist);
+      tgt.lx = c.lx; tgt.ly = c.ly; tgt.lz = c.lz;
+      if (Math.abs(camera.fov - c.fov) > 0.01) {
+        camera.fov = c.fov; camera.updateProjectionMatrix();
+      }
+      if (instant) Object.assign(cam, tgt);
+    }
+
+    const hms = activePlan.maps || [];
+    if (hms.length) {
+      let ci = 0; for (let i = 0; i < hms.length; i++) if (curT >= hms[i].t) ci = i;
+      const curM = hms[ci], prevM = ci > 0 ? hms[ci - 1] : curM;
+      const curEntry = mapEntryByFile.get(curM.file);
+      const prevEntry = mapEntryByFile.get(prevM.file);
+      xfadeUniforms.uMapA.value = (prevEntry ? resolveRuntimeEraTex(prevEntry.label) : mapTexByFile.get(prevM.file)) || xfadeUniforms.uMapA.value;
+      xfadeUniforms.uMapB.value = (curEntry ? resolveRuntimeEraTex(curEntry.label) : mapTexByFile.get(curM.file)) || xfadeUniforms.uMapB.value;
+      xfadeUniforms.uModA.value = (prevEntry?.isModern || prevM.isModern || String(prevM.file || '').includes('modern')) ? 1.0 : 0.0;
+      xfadeUniforms.uModB.value = (curEntry?.isModern || curM.isModern || String(curM.file || '').includes('modern')) ? 1.0 : 0.0;
+      xfadeUniforms.uMix.value = (ci === 0 || !(curM.fadeDur > 0)) ? 1.0 : easeInOut(clamp01((curT - curM.t) / curM.fadeDur));
+      const match = String(curM.file || '').match(/(\d{4})/);
+      const activeEraLbl = curEntry?.label || curM.label || (String(curM.file || '').includes('modern') ? '2026' : (match ? match[1] : curEra));
+      curEra = activeEraLbl; eraMix = 1.0;
+    }
+
+    const evs = activePlan.events || [];
+    const evIdx = evs.findIndex(e => curT >= e.tStart && curT < e.tEnd);
+    const ev = evIdx >= 0 ? evs[evIdx] : null;
+    if (filmPlaying) {
+      paperAudio.syncDrone(true, curT, dur);
+      if (ev) {
+        const key = `${evIdx}|${ev.caption}`;
+        if (key !== lastAudioEvKey) {
+          lastAudioEvKey = key;
+          paperAudio.playCaptionTyping(ev.caption, evIdx);
+        }
+      } else {
+        lastAudioEvKey = '';
+      }
+    }
+
+    document.querySelectorAll('#horizonRail .ev-dot-hit').forEach(d => {
+      d.classList.toggle('active', Boolean(ev && d._place && matchPlaceEvent(d._place, [ev])));
+    });
+
+    if (ev && !studioPathOverview) {
+      const aIn = smoothstep(ev.tStart, ev.tStart + 0.28, curT);
+      const aOut = (story.captionHardCutOut === true) ? 1.0 : smoothstep(ev.tEnd, ev.tEnd - 0.55, curT);
+      const alpha = aIn * aOut;
+      renderHoloPanel(`${ev.year ? ev.year + ' ' : ''}${ev.caption}`, ev.xKm, ev.zKm, ev.panelYawDeg ?? c.azim, smoothstep(0.10, 0.65, curT - ev.tStart));
+      setHoloOpacity(alpha);
+      targetDim = alpha;
+    } else {
+      holoGroup.visible = false;
+      setHoloOpacity(1.0);
+      targetDim = 0;
+    }
+
+    const phPct = timeToRailPct(curT);
+    const ph = document.getElementById('railPlayhead');
+    if (ph) {
+      ph.style.left = `${phPct}%`;
+      ph.classList.add('show');
+    }
+    // Only highlight a map year pill orange when NO event dot is active AND the playhead is literally on that year pill!
+    let hitEra = null;
+    if (!ev) {
+      const mapEls = document.querySelectorAll('#horizonRail .map-node');
+      for (const mEl of mapEls) {
+        if (typeof mEl._pct === 'number' && Math.abs(phPct - mEl._pct) < 2.2) {
+          hitEra = mEl.dataset.era;
+          break;
+        }
+      }
+    }
+    syncMapNodeHighlight(hitEra);
+    syncDockTimecode();
+  }
+
+  function setFilmPlaying(flag) {
+    filmPlaying = flag;
+    const btn = document.getElementById('tourBtn');
+    if (btn) {
+      btn.innerHTML = filmPlaying ? PAUSE_SVG : PLAY_SVG;
+      btn.classList.toggle('playing', filmPlaying);
+    }
+    if (filmPlaying) {
+      if (!activePlan) rebuildPlan();
+      activePlace = null;
+      if (curT >= (activePlan.duration || 75) - 0.15) curT = 0;
+      filmActive = true;
+      syncFilmTime(curT, false);
+    } else {
+      lastAudioEvKey = '';
+      paperAudio.syncDrone(false, curT, activePlan?.duration || 80);
+    }
+  }
+  document.getElementById('tourBtn').onclick = () => setFilmPlaying(!filmPlaying);
+  const rewindBtn = document.getElementById('rewindBtn');
+  if (rewindBtn) {
+    rewindBtn.onclick = () => {
+      if (!activePlan) rebuildPlan();
+      setFilmPlaying(false);
+      activePlace = null;
+      curT = 0;
+      filmActive = true;
+      syncFilmTime(0, true);
+    };
+  }
+
+  function exitFilmToExplore() {
+    if (filmPlaying) setFilmPlaying(false);
+    if (!studioActive) {
+      filmActive = false;
+      document.getElementById('railPlayhead')?.classList.remove('show');
+      if (Math.abs(camera.fov - 33.5) > 0.05) { camera.fov = 33.5; camera.updateProjectionMatrix(); }
+      syncDockTimecode();
+    }
+  }
+
+  function clearPlacePin() {
+    exitFilmToExplore();
+    activePlace = null; targetDim = 0; holoGroup.visible = false; setHoloOpacity(1.0);
+    document.querySelectorAll('.ev-dot-hit').forEach(x => x.classList.remove('active'));
+    syncMapNodeHighlight(null);
+  }
+
+  const shortestAzim = (from, to) => from + ((((to - from) % 360) + 540) % 360 - 180);
+
+  function focusMapNode(label) {
+    if (studioActive) {
+      setFilmPlaying(false);
+      const m = (activePlan?.maps || []).find(hm => {
+        const entry = mapEntryByFile.get(hm.file);
+        const match = String(hm.file || '').match(/(\d{4})/);
+        const lbl = entry?.label || hm.label || (String(hm.file || '').includes('modern') ? '2026' : (match ? match[1] : ''));
+        return lbl === label;
+      });
+      if (m) syncFilmTime(Math.min(activePlan.duration || 75, (m.t || 0) + (m.fadeDur || 0) * 0.8), true);
+      return;
+    }
+    clearPlacePin();
+    setEraExplorer(label, true);
+    const idx = timelineStops.findIndex(s => s.kind === 'map' && s.label === curEra);
+    if (idx >= 0) activeStopIdx = idx;
+    tgt.lx = 0; tgt.lz = 0; tgt.ly = 0.05; tgt.dist = 19.5; tgt.elev = 48;
+    tgt.azim = shortestAzim(cam.azim, 0);
+    syncViewSeg(false);
+  }
+
+  function focusPlace(pl) {
+    if (studioActive) {
+      const ev = matchPlaceEvent(pl, activePlan?.events);
+      if (ev) {
+        setFilmPlaying(false);
+        syncFilmTime(Math.min(ev.tEnd - 0.6, ev.tStart + 0.85), true);
+      }
+      return;
+    }
+    exitFilmToExplore();
+    if (beforePlaceFocusHook) beforePlaceFocusHook();
+    activePlace = pl; targetDim = 1.0; setHoloOpacity(1.0);
+    const stopIdx = timelineStops.findIndex(s => s.kind === 'event' && s.place === pl);
+    if (stopIdx >= 0) activeStopIdx = stopIdx;
+    document.querySelectorAll('.ev-dot-hit').forEach(d => d.classList.toggle('active', d._place === pl));
+    const targetEra = mapTexByLabel.has(pl.era) ? pl.era : (mapEntries.find(m => m.yearNum >= pl.yearNum)?.label || mapEntries[mapEntries.length - 1]?.label);
+    if (targetEra) setEraExplorer(targetEra, false);
+    else syncMapNodeHighlight(null);
+    const ev = matchPlaceEvent(pl, activePlan?.events);
+    if (ev && activePlan?.flightPath?.length) {
+      const fc = sampleFlightCam(activePlan.flightPath, (ev.tStart + ev.tEnd) * 0.5, KM_TO_WORLD);
+      const goalAz = shortestAzim(cam.azim, fc.azim);
+      tgt.lx = fc.lx; tgt.lz = fc.lz; tgt.ly = fc.ly;
+      tgt.dist = fc.dist; tgt.elev = fc.elev; tgt.azim = goalAz;
+      renderHoloPanel(`${pl.year ? pl.year + ' ' : ''}${pl.caption}`, pl.xKm, pl.zKm, goalAz, 1.0);
+    } else {
+      const clear = findClearView(pl.xKm, pl.zKm, pl.azim ?? 0, pl.elev ?? 26, 4.5, elevAtKm, KM_TO_WORLD, 0);
+      const goalAz = shortestAzim(cam.azim, clear.az);
+      tgt.lx = pl.xKm * KM_TO_WORLD; tgt.lz = pl.zKm * KM_TO_WORLD; tgt.ly = clear.ly;
+      tgt.dist = 4.5; tgt.elev = clear.elev; tgt.azim = goalAz;
+      renderHoloPanel(`${pl.year ? pl.year + ' ' : ''}${pl.caption}`, pl.xKm, pl.zKm, goalAz, 1.0);
+    }
+    paperAudio.playCaptionTyping(pl.caption, Math.max(0, places.indexOf(pl)));
+  }
+
+  function focusStop(idx) {
+    if (!timelineStops.length) return;
+    const clamped = clamp(idx, 0, timelineStops.length - 1);
+    if (clamped === activeStopIdx) return;
+    activeStopIdx = clamped;
+    const stop = timelineStops[activeStopIdx];
+    if (stop.kind === 'map') focusMapNode(stop.label);
+    else focusPlace(stop.place);
+  }
+
+  // Universal Pacing Popover (1x button on right end of shared bottom dock)
+  const paceBtn = document.getElementById('paceBtn');
+  const paceBtnLbl = document.getElementById('paceBtnLbl');
+  const pacePop = document.getElementById('pacePop');
+  const paceSpdRng = document.getElementById('paceSpdRng');
+  const paceHoldRng = document.getElementById('paceHoldRng');
+  const paceSpdVal = document.getElementById('paceSpdVal');
+  const paceHoldVal = document.getElementById('paceHoldVal');
+  function syncPacingUI() {
+    const spd = pacing.cameraSpeed, hold = pacing.captionHold;
+    const spdLabel = `${Number(spd).toFixed(spd % 1 === 0 ? 0 : (spd * 2 % 1 === 0 ? 1 : 2))}×`;
+    if (paceBtn) {
+      if (paceBtnLbl) paceBtnLbl.textContent = spdLabel;
+      else paceBtn.textContent = spdLabel;
+      const isCustom = Math.abs(spd - DEFAULT_PACING.cameraSpeed) > 0.01 || Math.abs(hold - DEFAULT_PACING.captionHold) > 0.05;
+      paceBtn.classList.toggle('custom', isCustom);
+    }
+    if (paceSpdRng) paceSpdRng.value = String(spd);
+    if (paceSpdVal) paceSpdVal.textContent = `${Number(spd).toFixed(spd % 1 === 0 ? 1 : 2)}×`;
+    if (paceHoldRng) paceHoldRng.value = String(hold);
+    if (paceHoldVal) paceHoldVal.textContent = `${Number(hold).toFixed(1)}s`;
+  }
+  function updateGlobalPacing(next) {
+    const prevDur = Math.max(1, activePlan?.duration || 75);
+    const frac = curT / prevDur;
+    pacing = saveGlobalPacing({ ...pacing, ...next });
+    syncPacingUI();
+    rebuildPlan();
+    if (filmActive || studioActive) syncFilmTime(frac * (activePlan?.duration || 75), !filmPlaying);
+  }
+  if (paceBtn && pacePop) {
+    paceBtn.onclick = e => { e.stopPropagation(); settingsPop?.classList.remove('open'); aboutPop?.classList.remove('open'); pacePop.classList.toggle('open'); };
+    pacePop.onclick = e => e.stopPropagation();
+    window.addEventListener('click', () => pacePop.classList.remove('open'), { signal });
+    paceSpdRng.oninput = e => updateGlobalPacing({ cameraSpeed: parseFloat(e.target.value) });
+    paceHoldRng.oninput = e => updateGlobalPacing({ captionHold: parseFloat(e.target.value) });
+    document.getElementById('paceResetBtn').onclick = () => updateGlobalPacing({ ...DEFAULT_PACING });
+  }
+  syncPacingUI();
+
+  // Build Unified Horizontal Map + Event Dot Timeline along bottom
+  function renderHorizonTimeline() {
+    const rail = document.getElementById('horizonRail');
+    const tip = document.getElementById('evTip');
+    rail.querySelectorAll('.map-node, .ev-dot-hit').forEach(n => n.remove());
+    if (!mapEntries.length) return;
+
+    const firstYr = mapEntries[0].yearNum;
+    const preEvents = places.filter(p => p.yearNum < firstYr);
+    const hasPre = preEvents.length > 0;
+    const padL = 4.5, padR = 95.5;
+    const firstMapPct = hasPre ? 22 : padL;
+    const nMaps = mapEntries.length;
+    const mapPcts = mapEntries.map((_, i) => nMaps === 1 ? 50 : firstMapPct + (i / (nMaps - 1)) * (padR - firstMapPct));
+
+    const railLine = document.getElementById('railLine');
+    const railPre = document.getElementById('railPre');
+    if (hasPre) {
+      railPre.style.display = 'block';
+      railPre.style.left = `${padL}%`;
+      railPre.style.width = `${firstMapPct - padL}%`;
+      railLine.style.left = `${firstMapPct}%`;
+      railLine.style.right = `${100 - padR}%`;
+    } else {
+      railPre.style.display = 'none';
+      railLine.style.left = `${padL}%`;
+      railLine.style.right = `${100 - padR}%`;
+    }
+
+    const addDot = (pl, pct, isPre) => {
+      const btn = document.createElement('button');
+      btn.className = `ev-dot-hit ${isPre ? 'pre' : ''} ${activePlace === pl ? 'active' : ''}`;
+      btn.style.left = `${pct}%`;
+      btn._place = pl;
+      btn._pct = pct;
+      btn.innerHTML = '<span class="ev-dot"></span>';
+      const fullCap = `${pl.year ? pl.year + ' ' : ''}${pl.caption}`;
+      btn.onmouseenter = () => {
+        tip.textContent = fullCap;
+        tip.classList.add('show');
+        const dock = document.getElementById('horizonDock');
+        const dockW = dock.clientWidth, tipW = tip.offsetWidth;
+        const railRect = rail.getBoundingClientRect(), dockRect = dock.getBoundingClientRect();
+        const dotX = (railRect.left - dockRect.left) + (pct / 100) * railRect.width;
+        const pad = 10;
+        const clampedX = Math.max(tipW * 0.5 + pad, Math.min(dockW - tipW * 0.5 - pad, dotX));
+        tip.style.left = `${clampedX}px`;
+      };
+      btn.onmouseleave = () => tip.classList.remove('show');
+      btn.onmousedown = e => e.stopPropagation();
+      btn.onclick = e => { e.stopPropagation(); focusPlace(pl); };
+      rail.appendChild(btn);
+    };
+
+    preEvents.forEach((pl, i) => {
+      const pct = padL + ((i + 0.6) / (preEvents.length + 0.8)) * (firstMapPct - padL - 3.5);
+      addDot(pl, pct, true);
+    });
+
+    for (let mi = 0; mi < nMaps; mi++) {
+      const yrA = mapEntries[mi].yearNum;
+      const yrB = mi < nMaps - 1 ? mapEntries[mi + 1].yearNum : 9999;
+      const spanEvs = places.filter(p => p.yearNum >= yrA && p.yearNum < yrB);
+      if (mi < nMaps - 1 && spanEvs.length) {
+        const pA = mapPcts[mi] + 3.2, pB = mapPcts[mi + 1] - 3.2;
+        spanEvs.forEach((pl, i) => {
+          const pct = pA + ((i + 0.5) / spanEvs.length) * Math.max(1, pB - pA);
+          addDot(pl, pct, false);
+        });
+      }
+    }
+
+    mapEntries.forEach((m, i) => {
+      const b = document.createElement('button');
+      b.className = 'map-node';
+      b.dataset.era = m.label;
+      b._pct = mapPcts[i];
+      b.textContent = m.label;
+      b.style.left = `${mapPcts[i]}%`;
+      b.title = m.title || `Switch to ${m.label} map`;
+      b.onmousedown = e => e.stopPropagation();
+      b.onclick = e => { e.stopPropagation(); focusMapNode(m.label); };
+      rail.appendChild(b);
+    });
+    rebuildTimelineStops();
+    rebuildPlan();
+  }
+  renderHorizonTimeline();
+
+  // Direct rail scrubbing on the shared bottom timeline (mouse + touch, works in Explore & Export!)
+  const horizonRailEl = document.getElementById('horizonRail');
+  let railScrubbing = false;
+  const scrubRailAtX = clientX => {
+    const r = horizonRailEl.getBoundingClientRect();
+    const pct = clamp(((clientX - r.left) / Math.max(1, r.width)) * 100, 3, 97);
+    syncFilmTime(railPctToTime(pct), true);
+  };
+  horizonRailEl.onmousedown = e => {
+    if (e.target !== horizonRailEl && !e.target.classList.contains('rail-line') && !e.target.classList.contains('rail-pre')) return;
+    railScrubbing = true;
+    setFilmPlaying(false);
+    scrubRailAtX(e.clientX);
+  };
+  window.addEventListener('mousemove', e => { if (railScrubbing) scrubRailAtX(e.clientX); }, { signal });
+  window.addEventListener('mouseup', () => { railScrubbing = false; }, { signal });
+  horizonRailEl.addEventListener('touchstart', e => {
+    if (!e.touches.length) return;
+    if (e.target !== horizonRailEl && !e.target.classList.contains('rail-line') && !e.target.classList.contains('rail-pre')) return;
+    e.preventDefault();
+    railScrubbing = true;
+    setFilmPlaying(false);
+    scrubRailAtX(e.touches[0].clientX);
+  }, { passive: false, signal });
+  window.addEventListener('touchmove', e => {
+    if (!railScrubbing || !e.touches.length) return;
+    e.preventDefault();
+    scrubRailAtX(e.touches[0].clientX);
+  }, { passive: false, signal });
+  window.addEventListener('touchend', () => { railScrubbing = false; }, { signal });
+
+  const tiltToggleBtn = document.getElementById('tiltToggleBtn');
+  function syncViewSeg(isTop) {
+    if (!tiltToggleBtn) return;
+    tiltToggleBtn.textContent = isTop ? '3D' : '2D';
+    tiltToggleBtn.classList.toggle('is-top', isTop);
+    tiltToggleBtn.title = isTop ? 'Switch to 3D perspective' : 'Switch to 2D top-down map';
+  }
+  if (tiltToggleBtn) {
+    tiltToggleBtn.onclick = () => {
+      if (studioActive) return;
+      clearPlacePin();
+      const goingTop = tgt.elev < 78;
+      if (goingTop) {
+        tgt.lx = 0; tgt.lz = 0; tgt.ly = 0; tgt.dist = 25.5; tgt.elev = 89.4; tgt.azim = 0;
+      } else {
+        tgt.lx = 0; tgt.lz = 0; tgt.ly = 0.05; tgt.dist = 19.5; tgt.elev = 48; tgt.azim = 0;
+      }
+      syncViewSeg(goingTop);
+    };
+  }
+  syncViewSeg(false);
+
+  // Bottom-Right Map Controls: + / - step zoom & Rotating North Compass / Reset
+  const zoomBy = factor => {
+    if (studioActive) return;
+    if (filmPlaying || filmActive) exitFilmToExplore();
+    tgt.dist = clamp(tgt.dist * factor, 3.2, 34.0);
+  };
+  const resetCompassOrView = () => {
+    if (studioActive) return;
+    if (filmPlaying || filmActive) exitFilmToExplore();
+    const normAz = ((tgt.azim % 360) + 540) % 360 - 180;
+    if (Math.abs(normAz) > 1.5) {
+      tgt.azim = Math.round(tgt.azim / 360) * 360;
+    } else {
+      clearPlacePin();
+      Object.assign(tgt, restCam);
+      syncViewSeg(false);
+    }
+  };
+  document.getElementById('zoomInBtn').onclick = () => zoomBy(0.76);
+  document.getElementById('zoomOutBtn').onclick = () => zoomBy(1 / 0.76);
+  document.getElementById('compassBtn').onclick = resetCompassOrView;
+  const compassNeedle = document.getElementById('compassNeedle');
+
+  // Keyboard navigation along the timeline + zoom (+ / -) + reset (0)
+  window.addEventListener('keydown', e => {
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || document.activeElement?.getAttribute('contenteditable') === 'true') return;
+    if (e.key === 'Escape') {
+      const anyPopOpen = Boolean(document.querySelector('.city-menu.open, .settings-pop.open, .about-pop.open, .pace-pop.open, .ev-pop.open, .render-pop.open'));
+      if (anyPopOpen) {
+        document.querySelectorAll('.open').forEach(el => el.classList.remove('open'));
+        return;
+      }
+      if (studioActive) { setStudioMode(false); return; }
+      if (analysisTools?.isPanelOpen()) { analysisTools.closePanel(); return; }
+      if (selectedSiteId) { clearSelectedSite(); return; }
+      if (activePlace || filmPlaying) { clearPlacePin(); return; }
+      if (placesList.length >= 2) { openHome(true); return; }
+    }
+    if (e.code === 'Space' && !document.getElementById('horizonDock').classList.contains('hidden')) {
+      e.preventDefault(); setFilmPlaying(!filmPlaying); return;
+    }
+    if (!studioActive && !e.metaKey && !e.ctrlKey) {
+      if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomBy(0.76); return; }
+      if (e.key === '-' || e.key === '_') { e.preventDefault(); zoomBy(1 / 0.76); return; }
+      if (e.key === '0') { e.preventDefault(); resetCompassOrView(); return; }
+    }
+    if (!studioActive && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && timelineStops.length) {
+      e.preventDefault();
+      if (activeStopIdx < 0) {
+        if (e.key === 'ArrowRight') {
+          const firstEv = timelineStops.findIndex(s => s.kind === 'event');
+          focusStop(firstEv >= 0 ? firstEv : 0);
+        } else {
+          focusStop(timelineStops.length - 1);
+        }
+      } else {
+        focusStop(activeStopIdx + (e.key === 'ArrowRight' ? 1 : -1));
+      }
+    }
+  }, { signal });
+
+  // Smooth 60fps Free-Explore Pan / Orbit / Zoom + Native Trackpad Pinch & Touch Gestures
+  let drag = null, dragHook = null, wheelHook = null, animateHook = null;
+  canvas.oncontextmenu = e => e.preventDefault();
+  canvas.onmousedown = e => {
+    if (dragHook && dragHook.onDown(e)) return;
+    if (filmPlaying || filmActive) exitFilmToExplore();
+    drag = { x: e.clientX, y: e.clientY, moved: false, orbit: e.shiftKey || e.button === 2, lx0: tgt.lx, lz0: tgt.lz, az0: tgt.azim, el0: tgt.elev };
+  };
+  window.onmousemove = e => {
+    if (dragHook && dragHook.onMove(e)) return;
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.hypot(dx, dy) > 4) drag.moved = true;
+    if (drag.orbit) { tgt.azim = drag.az0 - dx * 0.35; tgt.elev = clamp(drag.el0 + dy * 0.28, 14, 89.4); }
+    else {
+      const az = cam.azim * Math.PI / 180, sc = cam.dist * 0.0014;
+      const rx = -dx * sc, rz = -dy * sc;
+      tgt.lx = clamp(drag.lx0 + rx * Math.cos(az) + rz * Math.sin(az), -SLAB_SIZE * 0.52, SLAB_SIZE * 0.52);
+      tgt.lz = clamp(drag.lz0 - rx * Math.sin(az) + rz * Math.cos(az), -SLAB_SIZE * 0.52, SLAB_SIZE * 0.52);
+    }
+  };
+  window.onmouseup = () => {
+    if (dragHook) dragHook.onUp();
+    if (drag && !drag.moved && activePlace) clearPlacePin();
+    drag = null;
+  };
+  canvas.onwheel = e => {
+    e.preventDefault();
+    // macOS trackpad pinch fires wheel with ctrlKey=true and smaller deltaY
+    const sens = e.ctrlKey ? 0.0085 : 0.0012;
+    const factor = Math.exp(e.deltaY * sens);
+    if (wheelHook && wheelHook(factor)) return;
+    if (filmPlaying || filmActive) exitFilmToExplore();
+    tgt.dist = clamp(tgt.dist * factor, 3.2, 34.0);
+  };
+
+  // Mobile / tablet touch gestures: 1-finger pan, 2-finger pinch zoom + twist orbit + vertical tilt
+  let touchState = null;
+  const touchInfo = ts => {
+    if (ts.length === 1) return { mode: 1, x: ts[0].clientX, y: ts[0].clientY, moved: false };
+    const dx = ts[1].clientX - ts[0].clientX, dy = ts[1].clientY - ts[0].clientY;
+    return {
+      mode: 2,
+      x: (ts[0].clientX + ts[1].clientX) * 0.5,
+      y: (ts[0].clientY + ts[1].clientY) * 0.5,
+      dist: Math.max(10, Math.hypot(dx, dy)),
+      angle: Math.atan2(dy, dx),
+      moved: true,
+    };
+  };
+  canvas.addEventListener('touchstart', e => {
+    if (studioActive || !e.touches.length) return;
+    e.preventDefault();
+    if (filmPlaying || filmActive) exitFilmToExplore();
+    const info = touchInfo(e.touches);
+    touchState = { ...info, lx0: tgt.lx, lz0: tgt.lz, dist0: tgt.dist, az0: tgt.azim, el0: tgt.elev };
+  }, { passive: false, signal });
+  canvas.addEventListener('touchmove', e => {
+    if (studioActive || !touchState || !e.touches.length) return;
+    e.preventDefault();
+    if (e.touches.length !== touchState.mode) {
+      const info = touchInfo(e.touches);
+      touchState = { ...info, lx0: tgt.lx, lz0: tgt.lz, dist0: tgt.dist, az0: tgt.azim, el0: tgt.elev };
+      return;
+    }
+    const cur = touchInfo(e.touches);
+    if (cur.mode === 1) {
+      const dx = cur.x - touchState.x, dy = cur.y - touchState.y;
+      if (Math.hypot(dx, dy) > 6) touchState.moved = true;
+      const az = cam.azim * Math.PI / 180, sc = cam.dist * 0.0016;
+      const rx = -dx * sc, rz = -dy * sc;
+      tgt.lx = clamp(touchState.lx0 + rx * Math.cos(az) + rz * Math.sin(az), -SLAB_SIZE * 0.52, SLAB_SIZE * 0.52);
+      tgt.lz = clamp(touchState.lz0 - rx * Math.sin(az) + rz * Math.cos(az), -SLAB_SIZE * 0.52, SLAB_SIZE * 0.52);
+    } else {
+      const zoomRatio = touchState.dist / Math.max(10, cur.dist);
+      tgt.dist = clamp(touchState.dist0 * zoomRatio, 3.2, 34.0);
+      let dAng = (cur.angle - touchState.angle) * 180 / Math.PI;
+      if (dAng > 180) dAng -= 360; else if (dAng < -180) dAng += 360;
+      tgt.azim = touchState.az0 + dAng;
+      tgt.elev = clamp(touchState.el0 + (cur.y - touchState.y) * 0.24, 14, 89.4);
+    }
+  }, { passive: false, signal });
+  canvas.addEventListener('touchend', e => {
+    if (studioActive) return;
+    if (e.touches.length === 0) {
+      if (touchState && !touchState.moved && activePlace) clearPlacePin();
+      touchState = null;
+    } else {
+      const info = touchInfo(e.touches);
+      touchState = { ...info, lx0: tgt.lx, lz0: tgt.lz, dist0: tgt.dist, az0: tgt.azim, el0: tgt.elev };
+    }
+  }, { passive: false, signal });
+
+  let forcedAspect = null;
+  let stageRect = { w: 1, h: 1 };
+
+  // Shared Display & Terrain Relief Settings (persisted across Explore & Video Studio via localStorage!)
+  const PREFS_KEY = 'gunsuriTerrain.prefs';
+  let prefs = { dof: true, highRes: true, relief: true, raking: true, siteLabels: true, sitePolygons: true };
+  try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREFS_KEY) || '{}')); } catch {}
+  let dofEnabled = prefs.dof !== false;
+  let rakingEnabled = prefs.raking !== false;
+  siteLabelsEnabled = prefs.siteLabels !== false;
+  sitePolysEnabled = prefs.sitePolygons !== false;
+  reliefTarget = prefs.relief !== false ? 1.0 : 0.0;
+  reliefMix = reliefTarget;
+  syncTerrainMesh();
+
+  const applyLighting = (gDim = 1.0) => {
+    if (rakingEnabled) {
+      sun.position.set(-16.5, 4.4, 6.2);
+      sun.intensity = 2.45 * gDim;
+      fill.intensity = 0.56 * gDim;
+      amb.intensity = 0.22 * gDim;
+      slabMat.normalScale.set(1.05, 1.05);
+    } else {
+      sun.position.set(-13.5, 7.6, 5.2);
+      sun.intensity = 2.20 * gDim;
+      fill.intensity = 0.72 * gDim;
+      amb.intensity = 0.28 * gDim;
+      slabMat.normalScale.set(0.65, 0.65);
+    }
+  };
+  applyLighting(1.0);
+
+  const settingsBtn = document.getElementById('settingsBtn');
+  const settingsPop = document.getElementById('settingsPop');
+  const optDof = document.getElementById('optDof');
+  const optHiRes = document.getElementById('optHiRes');
+  const optRelief = document.getElementById('optRelief');
+  const optRaking = document.getElementById('optRaking');
+  const optSiteLabels = document.getElementById('optSiteLabels');
+  const optSitePolys = document.getElementById('optSitePolys');
+  const applyPrefs = (resize = false) => {
+    dofEnabled = prefs.dof !== false;
+    rakingEnabled = prefs.raking !== false;
+    siteLabelsEnabled = prefs.siteLabels !== false;
+    sitePolysEnabled = prefs.sitePolygons !== false;
+    reliefTarget = prefs.relief !== false ? 1.0 : 0.0;
+    renderer.setPixelRatio(prefs.highRes !== false ? Math.min(2, window.devicePixelRatio || 1) : 1);
+    if (optDof) optDof.checked = dofEnabled;
+    if (optHiRes) optHiRes.checked = prefs.highRes !== false;
+    if (optRelief) optRelief.checked = prefs.relief !== false;
+    if (optRaking) optRaking.checked = rakingEnabled;
+    if (optSiteLabels) optSiteLabels.checked = siteLabelsEnabled;
+    if (optSitePolys) optSitePolys.checked = sitePolysEnabled;
+    if (!siteLabelsEnabled && selectedSiteId) clearSelectedSite();
+    applyLighting(1.0 - 0.62 * dimAlpha);
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch {}
+    if (resize) syncViewportSize();
+  };
+  if (settingsBtn && settingsPop) {
+    settingsBtn.onclick = e => { e.stopPropagation(); aboutPop?.classList.remove('open'); settingsPop.classList.toggle('open'); };
+    settingsPop.onclick = e => e.stopPropagation();
+    window.addEventListener('click', () => settingsPop.classList.remove('open'), { signal });
+    optDof.onchange = () => { prefs.dof = optDof.checked; applyPrefs(false); };
+    optHiRes.onchange = () => { prefs.highRes = optHiRes.checked; applyPrefs(true); };
+    if (optRelief) optRelief.onchange = () => { prefs.relief = optRelief.checked; applyPrefs(false); };
+    if (optRaking) optRaking.onchange = () => { prefs.raking = optRaking.checked; applyPrefs(false); };
+    if (optSiteLabels) optSiteLabels.onchange = () => { prefs.siteLabels = optSiteLabels.checked; applyPrefs(false); };
+    if (optSitePolys) optSitePolys.onchange = () => { prefs.sitePolygons = optSitePolys.checked; applyPrefs(false); };
+  }
+
+  // Optional 16-tap HDR Tilt-Shift Optical Bokeh Post-Pass (identical to viewer.html!)
+  let dofRT = null;
+  const postScene = new THREE.Scene(), postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const dofMat = new THREE.ShaderMaterial({
+    uniforms: {
+      tColor: { value: null }, tDepth: { value: null },
+      uRes: { value: new THREE.Vector2(1, 1) }, uNear: { value: 0.12 }, uFar: { value: 140.0 },
+      uFocusDist: { value: 10.0 }, uBlurScale: { value: 1.0 }, uMaxBlurPx: { value: 7.5 }, uTime: { value: 0.0 },
+    },
+    vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+    fragmentShader: `
+      uniform sampler2D tColor; uniform sampler2D tDepth; uniform vec2 uRes;
+      uniform float uNear, uFar, uFocusDist, uBlurScale, uMaxBlurPx, uTime; varying vec2 vUv;
+      float getLinearDepth(vec2 uv) { float z = texture2D(tDepth, uv).r * 2.0 - 1.0; return (2.0 * uNear * uFar) / (uFar + uNear - z * (uFar - uNear)); }
+      void main() {
+        float d = getLinearDepth(vUv);
+        float coc = smoothstep(0.085, 0.48, abs(d - uFocusDist) / max(1.0, uFocusDist)) * uBlurScale;
+        vec2 texel = 1.0 / uRes; vec3 col = texture2D(tColor, vUv).rgb;
+        if (coc > 0.015) {
+          float rad = coc * uMaxBlurPx; vec3 acc = col; float wSum = 1.0;
+          for (int i = 1; i <= 12; i++) {
+            float fi = float(i); vec2 off = vec2(cos(fi * 2.39996323), sin(fi * 2.39996323)) * (sqrt(fi / 12.0) * rad) * texel;
+            vec2 suv = clamp(vUv + off, vec2(0.001), vec2(0.999));
+            float sd = getLinearDepth(suv);
+            float sCoc = smoothstep(0.085, 0.48, abs(sd - uFocusDist) / max(1.0, uFocusDist)) * uBlurScale;
+            float w = (sd < d) ? 1.0 : smoothstep(0.0, 0.12, sCoc + 0.04);
+            acc += texture2D(tColor, suv).rgb * w; wSum += w;
+          }
+          col = acc / wSum;
+        }
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+  postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), dofMat));
+
+  const rebuildDofRT = (w, h, forceDpr = null) => {
+    // Cap internal DoF buffer DPR at 1.35x (~2.2x fewer pixels on Retina, visually identical bokeh!)
+    const dpr = forceDpr !== null ? forceDpr : Math.min(1.35, renderer.getPixelRatio());
+    const rw = Math.max(1, Math.round(w * dpr)), rh = Math.max(1, Math.round(h * dpr));
+    if (dofRT) { dofRT.depthTexture?.dispose(); dofRT.dispose(); }
+    dofRT = new THREE.WebGLRenderTarget(rw, rh, { type: THREE.HalfFloatType, samples: 0 });
+    dofRT.depthTexture = new THREE.DepthTexture(rw, rh, THREE.UnsignedIntType);
+    dofMat.uniforms.tColor.value = dofRT.texture;
+    dofMat.uniforms.tDepth.value = dofRT.depthTexture;
+    dofMat.uniforms.uRes.value.set(rw, rh);
+    dofMat.uniforms.uMaxBlurPx.value = 7.5 * (Math.min(rw, rh) / 1080);
+  };
+
+  const syncViewportSize = () => {
+    const vw = Math.max(1, viewportEl.clientWidth), vh = Math.max(1, viewportEl.clientHeight);
+    if (forcedAspect) {
+      viewportEl.classList.add('studio-matte');
+      const padX = 48, padY = 148;
+      const availW = Math.max(160, vw - padX), availH = Math.max(160, vh - padY);
+      let fw = availW, fh = fw / forcedAspect;
+      if (fh > availH) { fh = availH; fw = fh * forcedAspect; }
+      fw = Math.round(fw); fh = Math.round(fh);
+      canvas.style.width = `${fw}px`;
+      canvas.style.height = `${fh}px`;
+      stageRect = { w: fw, h: fh };
+      camera.aspect = fw / fh; camera.updateProjectionMatrix();
+      renderer.setSize(fw, fh, false);
+      rebuildDofRT(fw, fh);
+    } else {
+      viewportEl.classList.remove('studio-matte');
+      canvas.style.width = '100%'; canvas.style.height = '100%';
+      stageRect = { w: vw, h: vh };
+      camera.aspect = vw / vh; camera.updateProjectionMatrix();
+      const dpr = renderer.getPixelRatio();
+      if (canvas.width !== Math.round(vw * dpr) || canvas.height !== Math.round(vh * dpr)) {
+        renderer.setSize(vw, vh, false);
+      }
+      rebuildDofRT(vw, vh);
+    }
+    window.dispatchEvent(new CustomEvent('stage-resize', { detail: stageRect }));
+  };
+  const ro = new ResizeObserver(syncViewportSize);
+  ro.observe(viewportEl);
+  applyPrefs(true);
+
+  // Mount Phase 2 Archaeological Analysis Toolkit (Water Level, 4-Stage Slicer, Blend, Confidence, Legend & Probe)
+  const analysisBtn = document.getElementById('analysisBtn');
+  if (analysisBtn && !thumbMode && hasMorph) analysisBtn.style.display = 'inline-flex';
+  if (!thumbMode && hasMorph) {
+    analysisTools = mountAnalysisTools({
+      THREE, scene, camera, viewportEl, slabMesh, maskVert, GRID, HALF_KM, SLAB_SIZE, KM_TO_WORLD,
+      CENTER_E: majorSitesData?.centerE ?? 191928.0,
+      CENTER_N: majorSitesData?.centerN ?? 407680.0,
+      demByStage, elevMToWorldY, elevAtKm, currentElevAtIdx,
+      getActiveStage: () => activeStage,
+      getReliefMix: () => reliefMix,
+      getCurEra: () => curEra,
+      getIsHistoricalEra: () => {
+        const entry = mapEntryByLabel.get(String(curEra));
+        return Boolean(entry && !entry.morphKind);
+      },
+      xfadeUniforms, confTex, confStats, majorSites, signal,
+    });
+  }
+
+  // Discreet Top-Right Studio Toggle -> Expanded Video Production Console (works on BOTH GitHub Pages & local studio.mjs!)
+  let exporting = false;
+  const studioToggleBtn = document.getElementById('studioToggleBtn');
+  const studioConsoleSlot = document.getElementById('studioConsoleSlot');
+  const studioBackPill = document.getElementById('studioBackPill');
+  const studioBackBtn = document.getElementById('studioBackBtn');
+  if (studioToggleBtn && !thumbMode) studioToggleBtn.style.display = 'inline-flex';
+  if (studioConsoleSlot) studioConsoleSlot.innerHTML = '';
+  if (studioBackPill) studioBackPill.classList.remove('show');
+  if (navPill && !thumbMode) navPill.style.display = '';
+
+  function renderExactFrame(tSec) {
+    syncFilmTime(tSec, true);
+    dimAlpha = targetDim;
+    const gDim = 1.0 - 0.62 * dimAlpha;
+    sun.intensity = 2.20 * gDim; fill.intensity = 0.72 * gDim; amb.intensity = 0.28 * gDim;
+    pinLight.intensity = 0.28 * dimAlpha;
+    const eR = cam.elev * Math.PI / 180, aR = cam.azim * Math.PI / 180, hr = cam.dist * Math.cos(eR);
+    camera.position.set(cam.lx + Math.sin(aR)*hr, cam.ly + cam.dist*Math.sin(eR), cam.lz + Math.cos(aR)*hr);
+    camera.lookAt(cam.lx, cam.ly, cam.lz);
+    camera.updateMatrixWorld();
+    updateSiteLabelPositions();
+    if (holoGroup.visible) {
+      const camToPin = camera.position.distanceTo(holoGroup.position);
+      const portraitCapScale = camera.aspect < 0.92 ? clamp(camera.aspect * 1.32, 0.74, 1.0) : 1.0;
+      holoGroup.scale.setScalar(clamp(camToPin / 4.75, 0.72, 3.6) * portraitCapScale);
+    }
+    if (dofRT) {
+      dofMat.uniforms.uFocusDist.value = cam.dist;
+      dofMat.uniforms.uBlurScale.value = smoothstep(88.0, 58.0, cam.elev);
+      dofMat.uniforms.uTime.value = tSec;
+      renderer.setRenderTarget(dofRT); renderer.render(scene, camera);
+      renderer.setRenderTarget(null); renderer.render(postScene, postCam);
+    } else {
+      renderer.render(scene, camera);
+    }
+  }
+
+  async function setStudioMode(flag) {
+    if (flag === studioActive) return;
+    setFilmPlaying(false);
+    if (flag) {
+      studioActive = true;
+      clearSelectedSite();
+      if (analysisTools) analysisTools.setHidden(true);
+      if (analysisBtn) analysisBtn.style.display = 'none';
+      activePlace = null; targetDim = 0; holoGroup.visible = false; setHoloOpacity(1.0);
+      if (studioToggleBtn) studioToggleBtn.style.display = 'none';
+      if (mapNavCtrl) mapNavCtrl.classList.remove('show');
+      if (navPill) navPill.style.display = 'none';
+      if (studioBackPill) studioBackPill.classList.add('show');
+      try {
+        const u = new URL(window.location.href); u.searchParams.set('edit', '1');
+        history.replaceState(history.state, '', u.pathname + u.search);
+      } catch {}
+      try {
+        const { mountEditor } = await import('./editor.js');
+        if (!studioActive) return;
+        editorCleanup = mountEditor({
+          THREE, scene, elevAtKm, paperAudio, consoleSlot: studioConsoleSlot,
+          isLocalServer, placeId: placeId || 'paper-terrain', canvas,
+          lat: story.lat ?? meta.lat ?? 42.4604, lon: story.lon ?? meta.lon ?? -71.3489,
+          getStory: () => story, setStory: s => { story = s; },
+          places, cam, tgt, camera, KM_TO_WORLD,
+          getPlan: () => activePlan,
+          getPacing: () => ({ ...pacing }),
+          getCurT: () => curT,
+          rebuildPlan, syncFilmTime, setFilmPlaying,
+          beginExport: (W, H) => {
+            exporting = true;
+            setFilmPlaying(false);
+            renderer.setPixelRatio(1);
+            renderer.setSize(W, H, false);
+            camera.aspect = W / H; camera.updateProjectionMatrix();
+            rebuildDofRT(W, H, 1);
+          },
+          renderExactFrame,
+          endExport: () => {
+            exporting = false;
+            applyPrefs(true);
+            syncFilmTime(curT, true);
+          },
+          setStudioFilter: fn => { studioFilterFn = fn; syncDotExclusionUI(); },
+          setStudioTimeSync: fn => { studioOnTimeSync = fn; },
+          setStudioPlanHook: fn => { studioOnPlanRebuilt = fn; },
+          setStudioPathOverview: v => { studioPathOverview = Boolean(v); },
+          setForcedAspect: r => { forcedAspect = r; syncViewportSize(); },
+          getStageRect: () => stageRect,
+          setDragHook: h => { dragHook = h; },
+          setWheelHook: h => { wheelHook = h; },
+          onExitStudio: () => setStudioMode(false),
+          pq,
+        });
+      } catch (e) {
+        console.error('Editor module failed:', e);
+        studioActive = false;
+        if (studioToggleBtn && !thumbMode) studioToggleBtn.style.display = 'inline-flex';
+      if (analysisBtn && !thumbMode && hasMorph) analysisBtn.style.display = 'inline-flex';
+      if (analysisTools) analysisTools.setHidden(false);
+        if (mapNavCtrl && !thumbMode) mapNavCtrl.classList.add('show');
+        if (navPill && !thumbMode) navPill.style.display = '';
+        if (studioBackPill) studioBackPill.classList.remove('show');
+      }
+    } else {
+      studioActive = false;
+      if (editorCleanup) { try { editorCleanup(); } catch {} editorCleanup = null; }
+      if (studioConsoleSlot) studioConsoleSlot.innerHTML = '';
+      studioFilterFn = null; studioOnTimeSync = null; studioOnPlanRebuilt = null; studioPathOverview = false;
+      dragHook = null; wheelHook = null;
+      forcedAspect = null; syncViewportSize();
+      camera.fov = 33.5; camera.updateProjectionMatrix();
+      filmActive = false;
+      document.getElementById('railPlayhead')?.classList.remove('show');
+      if (studioToggleBtn && !thumbMode) studioToggleBtn.style.display = 'inline-flex';
+      if (analysisBtn && !thumbMode && hasMorph) analysisBtn.style.display = 'inline-flex';
+      if (analysisTools) analysisTools.setHidden(false);
+      if (mapNavCtrl && !thumbMode) mapNavCtrl.classList.add('show');
+      if (navPill && !thumbMode) navPill.style.display = '';
+      if (studioBackPill) studioBackPill.classList.remove('show');
+      try {
+        const u = new URL(window.location.href); u.searchParams.delete('edit');
+        history.replaceState(history.state, '', u.pathname + u.search);
+      } catch {}
+      syncDotExclusionUI();
+      rebuildPlan();
+      clearPlacePin();
+      Object.assign(tgt, restCam);
+      syncViewSeg(false);
+    }
+  }
+  if (studioToggleBtn) studioToggleBtn.onclick = () => setStudioMode(true);
+  if (studioBackBtn) studioBackBtn.onclick = () => setStudioMode(false);
+  if (editMode && !thumbMode) await setStudioMode(true);
+
+  let rafId = 0, last = performance.now(), mountElapsed = 0;
+  function renderFrame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (exporting) return;
+    mountElapsed += dt;
+    let handled = false;
+    if (filmPlaying && activePlan) {
+      const dur = activePlan.duration || 75;
+      const nextT = curT + dt;
+      if (nextT >= dur) {
+        syncFilmTime(dur, !studioPathOverview);
+        setFilmPlaying(false);
+      } else {
+        syncFilmTime(nextT, !studioPathOverview);
+      }
+      handled = !studioPathOverview;
+    }
+    if (!handled) {
+      const k = 1 - Math.exp(-9.0 * dt);
+      cam.lx = lerp(cam.lx, tgt.lx, k); cam.lz = lerp(cam.lz, tgt.lz, k); cam.ly = lerp(cam.ly, tgt.ly, k);
+      cam.dist = lerp(cam.dist, tgt.dist, k); cam.elev = lerp(cam.elev, tgt.elev, k); cam.azim = lerp(cam.azim, tgt.azim, k);
+      if (eraMix < 1.0) { eraMix = Math.min(1.0, eraMix + dt * 1.25); xfadeUniforms.uMix.value = smoothstep(0, 1, eraMix); }
+    }
+    let terrainDirty = false;
+    if (stageMorphT < 1.0) {
+      stageMorphT = Math.min(1.0, stageMorphT + dt / 0.65);
+      terrainDirty = true;
+    }
+    if (Math.abs(reliefMix - reliefTarget) > 0.002) {
+      reliefMix = lerp(reliefMix, reliefTarget, 1 - Math.exp(-8.5 * dt));
+      if (Math.abs(reliefMix - reliefTarget) <= 0.002) reliefMix = reliefTarget;
+      terrainDirty = true;
+    }
+    if (terrainDirty) syncTerrainMesh();
+
+    dimAlpha = lerp(dimAlpha, targetDim, 1 - Math.exp(-7 * dt));
+    const gDim = 1.0 - 0.62 * dimAlpha;
+    applyLighting(gDim);
+    pinLight.intensity = 0.28 * dimAlpha;
+    if (!handled && activePlace) holoGroup.rotation.y = cam.azim * Math.PI / 180;
+
+    const eR = cam.elev * Math.PI / 180, aR = cam.azim * Math.PI / 180, hr = cam.dist * Math.cos(eR);
+    camera.position.set(cam.lx + Math.sin(aR)*hr, cam.ly + cam.dist*Math.sin(eR), cam.lz + Math.cos(aR)*hr);
+    camera.lookAt(cam.lx, cam.ly, cam.lz);
+    camera.updateMatrixWorld();
+    updateSiteLabelPositions();
+    if (compassNeedle) {
+      compassNeedle.style.transform = `rotate(${-cam.azim.toFixed(1)}deg)`;
+      const normAz = Math.abs(((cam.azim % 360) + 540) % 360 - 180);
+      compassNeedle.style.opacity = normAz > 1.5 ? '1' : '0.78';
+    }
+    syncViewSeg(cam.elev >= 78);
+    // Distance-normalize 3D caption scale so captions stay identically readable at any camera distance or tile scale!
+    if (holoGroup.visible) {
+      const camToPin = camera.position.distanceTo(holoGroup.position);
+      const portraitCapScale = camera.aspect < 0.92 ? clamp(camera.aspect * 1.32, 0.74, 1.0) : 1.0;
+      holoGroup.scale.setScalar(clamp(camToPin / 4.75, 0.72, 3.6) * portraitCapScale);
+    }
+    if (dofEnabled && dofRT) {
+      const dofFadeIn = handoffCam ? smoothstep(0.0, 0.45, mountElapsed) : 1.0;
+      dofMat.uniforms.uFocusDist.value = cam.dist;
+      dofMat.uniforms.uBlurScale.value = smoothstep(88.0, 58.0, cam.elev) * dofFadeIn;
+      dofMat.uniforms.uTime.value = now * 0.001;
+      renderer.setRenderTarget(dofRT); renderer.render(scene, camera);
+      renderer.setRenderTarget(null); renderer.render(postScene, postCam);
+    } else {
+      renderer.render(scene, camera);
+    }
+  }
+  function animate(now) {
+    rafId = requestAnimationFrame(animate);
+    renderFrame(now);
+  }
+  // Render frame 1 synchronously on mount so SPA handoff has ZERO blank frame!
+  renderFrame(performance.now());
+  rafId = requestAnimationFrame(animate);
+
+  return function cleanup() {
+    cancelAnimationFrame(rafId);
+    setFilmPlaying(false);
+    if (editorCleanup) { try { editorCleanup(); } catch {} editorCleanup = null; }
+    if (studioConsoleSlot) studioConsoleSlot.innerHTML = '';
+    if (studioToggleBtn) studioToggleBtn.style.display = 'none';
+    if (mapNavCtrl) mapNavCtrl.classList.remove('show');
+    canvas.style.touchAction = '';
+    ac.abort();
+    ro.disconnect();
+    canvas.onmousedown = null;
+    canvas.onwheel = null;
+    canvas.oncontextmenu = null;
+    window.onmousemove = null;
+    window.onmouseup = null;
+    if (dofRT) { dofRT.depthTexture?.dispose(); dofRT.dispose(); }
+    if (analysisTools) { try { analysisTools.cleanup(); } catch {} analysisTools = null; }
+    if (confTex) { try { confTex.dispose(); } catch {} }
+    if (floorInkTx) { try { floorInkTx.dispose(); } catch {} }
+    for (const d of floorPlacardDisposables) { try { d.dispose(); } catch {} }
+    for (const tex of mapTexByFile.values()) { try { tex.dispose(); } catch {} }
+    for (const d of siteDisposables) { try { d.dispose(); } catch {} }
+    if (siteLabelsLayer) siteLabelsLayer.innerHTML = '';
+    if (siteCardEl) { siteCardEl.classList.remove('open'); siteCardEl.innerHTML = ''; }
+    if (analysisBtn) analysisBtn.style.display = 'none';
+    try { holoTex.dispose(); slabGeo.dispose(); skirtGeo.dispose(); slabMat.dispose(); dofMat.dispose(); } catch {}
+    scene.clear();
+  };
+  } // end mountPlace
+
+  // Browser Back / Forward support for seamless Home <-> Place navigation
+  if (placesList.length >= 2) {
+    window.addEventListener('popstate', () => {
+      const pid = new URLSearchParams(window.location.search).get('place');
+      if (pid) openPlace(pid, false, 0);
+      else openHome(false);
+    });
+  }
+
+  // Initial boot: 3D Museum Gallery Home Screen on `/` (unless ?place=, ?edit=1, or ?thumb=1)
+  if (!initialPlaceId && !editMode && !thumbMode && placesList.length >= 2) {
+    await openHome(false);
+  } else {
+    await openPlace(initialPlaceId || defaultId, false, 0);
+  }
+}
+init().catch(console.error);
+</script>
+</body>
+</html>

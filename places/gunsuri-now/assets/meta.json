@@ -1,0 +1,39 @@
+{
+  "id": "gunsuri-now",
+  "stageKey": "now",
+  "lat": 36.267044,
+  "lon": 126.91017,
+  "halfKm": 1.05,
+  "pinPx": 383.5,
+  "pinPy": 383.5,
+  "mPerPx": 2.7379400260756195,
+  "bounds5186": [
+    190878.0,
+    406630.0,
+    192978.0,
+    408730.0
+  ],
+  "center5186": [
+    191928.0,
+    407680.0
+  ],
+  "bbox3857": [
+    14126276.109838383,
+    4336121.035375704,
+    14128875.232238773,
+    4338736.391514369
+  ],
+  "elevMinM": 0.0,
+  "elevMaxM": 48.0,
+  "actualMinM": 1.76,
+  "actualMaxM": 46.399,
+  "validPct": 88.94,
+  "hasMask": true,
+  "hasDetailNormal": true,
+  "morphGrid": 512,
+  "previewGrid": 96,
+  "homeMaxElev": 1.005,
+  "sourceVersion": "10.3-10cm",
+  "sourceResolutionM": 0.1,
+  "sourceFile": "H:\\군수리사지\\ground_vertical_corrected_gcp_affine_dem.tif"
+}

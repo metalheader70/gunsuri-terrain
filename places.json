@@ -1,0 +1,49 @@
+{
+  "defaultId": "gunsuri-b1",
+  "places": [
+    {
+      "id": "gunsuri-a",
+      "title": "군수리사지 A · 백제 직전 자연면",
+      "halfKm": 1.05,
+      "lat": 36.267044,
+      "lon": 126.91017,
+      "maxElev": 1.005,
+      "hasPreview": true,
+      "hasMask": true,
+      "previewGrid": 96
+    },
+    {
+      "id": "gunsuri-b1",
+      "title": "군수리사지 B-1 · 백제 최초 사용면",
+      "halfKm": 1.05,
+      "lat": 36.267044,
+      "lon": 126.91017,
+      "maxElev": 1.005,
+      "hasPreview": true,
+      "hasMask": true,
+      "previewGrid": 96
+    },
+    {
+      "id": "gunsuri-b2",
+      "title": "군수리사지 B-2 · 백제 최후 사용면",
+      "halfKm": 1.05,
+      "lat": 36.267044,
+      "lon": 126.91017,
+      "maxElev": 1.005,
+      "hasPreview": true,
+      "hasMask": true,
+      "previewGrid": 96
+    },
+    {
+      "id": "gunsuri-now",
+      "title": "군수리사지 현재 · 현 지표 LiDAR",
+      "halfKm": 1.05,
+      "lat": 36.267044,
+      "lon": 126.91017,
+      "maxElev": 1.005,
+      "hasPreview": true,
+      "hasMask": true,
+      "previewGrid": 96
+    }
+  ]
+}

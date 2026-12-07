@@ -1,0 +1,297 @@
+{
+  "title": "군수리사지 A · 백제 직전 자연면",
+  "lat": 36.267044,
+  "lon": 126.91017,
+  "halfKm": 1.05,
+  "duration": 72.0,
+  "showPlaceSign": false,
+  "captionStyle": "holo3d",
+  "captionHardCutOut": false,
+  "todayLabel": false,
+  "fadeOutSec": 1.8,
+  "timelineYears": [
+    538,
+    600,
+    1910,
+    1915,
+    1934,
+    1947,
+    1966,
+    1994
+  ],
+  "historicalMaps": [
+    {
+      "t": 0,
+      "file": "layers/historical/01_paleo_plaster.webp",
+      "label": "고지형",
+      "title": "백제 고지형 등고선도 (10 cm 기반)",
+      "yearNum": 538,
+      "morphKind": "plaster",
+      "fadeDur": 0,
+      "isModern": false
+    },
+    {
+      "t": 11,
+      "file": "layers/historical/02_delta_fill.webp",
+      "label": "ΔZ",
+      "title": "단계별 성토 변화도 (ΔZ)",
+      "yearNum": 600,
+      "morphKind": "delta",
+      "fadeDur": 1.4,
+      "isModern": false
+    },
+    {
+      "t": 22,
+      "file": "layers/historical/03_hist_1910_topo.webp",
+      "label": "1910",
+      "title": "1910 측도 1:50,000 근대지형도 (2차 약측도)",
+      "yearNum": 1910,
+      "fadeDur": 1.6,
+      "isModern": false
+    },
+    {
+      "t": 32,
+      "file": "layers/historical/04_hist_1915_topo.webp",
+      "label": "1915",
+      "title": "1915 측도 1:50,000 근대지형도 (3차 정밀)",
+      "yearNum": 1915,
+      "fadeDur": 1.6,
+      "isModern": false
+    },
+    {
+      "t": 42,
+      "file": "layers/historical/05_hist_1934_topo.webp",
+      "label": "1934",
+      "title": "1934 수정 1:50,000 근대지형도",
+      "yearNum": 1934,
+      "fadeDur": 1.6,
+      "isModern": false
+    },
+    {
+      "t": 48,
+      "file": "layers/historical/06_hist_1947_ams_topo.webp",
+      "label": "47지도",
+      "title": "1947 미 육군 AMS 1:50,000 부여 지형도 (6522 I)",
+      "yearNum": 1946,
+      "fadeDur": 1.6,
+      "isModern": false
+    },
+    {
+      "t": 56,
+      "file": "layers/historical/07_hist_1947_ortho.webp",
+      "label": "47항공",
+      "title": "1947 항공 정사영상 (남쪽 직선 제방 축조 전)",
+      "yearNum": 1947,
+      "fadeDur": 1.6,
+      "isModern": false
+    },
+    {
+      "t": 64,
+      "file": "layers/historical/08_hist_1966_ortho.webp",
+      "label": "1966",
+      "title": "1966 항공 정사영상 (제방 축조·궁남지 복원)",
+      "yearNum": 1966,
+      "fadeDur": 1.6,
+      "isModern": false
+    },
+    {
+      "t": 71,
+      "file": "layers/historical/09_hist_1994_ortho.webp",
+      "label": "1994",
+      "title": "1994 정사영상 (경지정리 후)",
+      "yearNum": 1994,
+      "fadeDur": 1.8,
+      "isModern": false
+    }
+  ],
+  "yearKeys": [
+    [
+      0,
+      538
+    ],
+    [
+      11,
+      600
+    ],
+    [
+      22,
+      1910
+    ],
+    [
+      32,
+      1915
+    ],
+    [
+      42,
+      1934
+    ],
+    [
+      48,
+      1946
+    ],
+    [
+      56,
+      1947
+    ],
+    [
+      64,
+      1966
+    ],
+    [
+      71,
+      1994
+    ],
+    [
+      72.0,
+      1994
+    ]
+  ],
+  "historicalEvents": [
+    {
+      "year": "538:",
+      "name": "군수리사지 중심 구릉대지",
+      "caption": "군수리사지 중심부 자연 구릉대지가 EL 8.8 m로 돌출합니다.",
+      "xKm": -0.16,
+      "zKm": -0.242,
+      "era": "고지형",
+      "azim": -18
+    },
+    {
+      "year": "545:",
+      "name": "궁남지 남편 일대 (R100)",
+      "caption": "궁남지 남편 분지가 EL 4.3 m 저습지로 낮게 열립니다.",
+      "xKm": 0.218,
+      "zKm": -0.156,
+      "era": "ΔZ",
+      "azim": 15
+    },
+    {
+      "year": "555:",
+      "name": "군수리 서측 경작유적 (R005)",
+      "caption": "서측 R005 하안 충적지가 백마강 변 저지대를 이룹니다.",
+      "xKm": -0.943,
+      "zKm": -0.722,
+      "era": "ΔZ",
+      "azim": 24
+    },
+    {
+      "year": "565:",
+      "name": "동남리 백제생활유적 (R112)",
+      "caption": "동남리 북부 평탄면이 EL 11.7 m 자연 단구를 형성합니다.",
+      "xKm": -0.453,
+      "zKm": -0.818,
+      "era": "고지형",
+      "azim": -12
+    },
+    {
+      "year": "575:",
+      "name": "화지산 유적 (R130·R134·R154)",
+      "caption": "화지산 구릉 사면이 동측 EL 20~23 m 고지대를 이룹니다.",
+      "xKm": 0.499,
+      "zKm": -0.392,
+      "era": "고지형",
+      "azim": -28
+    },
+    {
+      "year": "585:",
+      "name": "왕포천변 유적 (R135)",
+      "caption": "왕포천변 남동 저지대가 EL 4.1 m 배수 축을 형성합니다.",
+      "xKm": 0.859,
+      "zKm": 0.225,
+      "era": "ΔZ",
+      "azim": 18
+    }
+  ],
+  "explorePlaces": [
+    {
+      "year": "538:",
+      "name": "군수리사지 중심 구릉대지",
+      "caption": "군수리사지 중심부 자연 구릉대지가 EL 8.8 m로 돌출합니다.",
+      "xKm": -0.16,
+      "zKm": -0.242,
+      "era": "고지형",
+      "azim": -18
+    },
+    {
+      "year": "545:",
+      "name": "궁남지 남편 일대 (R100)",
+      "caption": "궁남지 남편 분지가 EL 4.3 m 저습지로 낮게 열립니다.",
+      "xKm": 0.218,
+      "zKm": -0.156,
+      "era": "ΔZ",
+      "azim": 15
+    },
+    {
+      "year": "555:",
+      "name": "군수리 서측 경작유적 (R005)",
+      "caption": "서측 R005 하안 충적지가 백마강 변 저지대를 이룹니다.",
+      "xKm": -0.943,
+      "zKm": -0.722,
+      "era": "ΔZ",
+      "azim": 24
+    },
+    {
+      "year": "565:",
+      "name": "동남리 백제생활유적 (R112)",
+      "caption": "동남리 북부 평탄면이 EL 11.7 m 자연 단구를 형성합니다.",
+      "xKm": -0.453,
+      "zKm": -0.818,
+      "era": "고지형",
+      "azim": -12
+    },
+    {
+      "year": "575:",
+      "name": "화지산 유적 (R130·R134·R154)",
+      "caption": "화지산 구릉 사면이 동측 EL 20~23 m 고지대를 이룹니다.",
+      "xKm": 0.499,
+      "zKm": -0.392,
+      "era": "고지형",
+      "azim": -28
+    },
+    {
+      "year": "585:",
+      "name": "왕포천변 유적 (R135)",
+      "caption": "왕포천변 남동 저지대가 EL 4.1 m 배수 축을 형성합니다.",
+      "xKm": 0.859,
+      "zKm": 0.225,
+      "era": "ΔZ",
+      "azim": 18
+    },
+    {
+      "year": "1910:",
+      "name": "남부 충적 저습지 분지",
+      "caption": "1910년 측도 지형도에서 남부 저습지가 왕호 들판으로 표기됩니다.",
+      "xKm": -0.278,
+      "zKm": 0.63,
+      "era": "1910",
+      "azim": 8
+    },
+    {
+      "year": "1915:",
+      "name": "궁남지 서북편 (R097)",
+      "caption": "1915년 측도 근대지형도의 궁남지·수계가 옛 저습지 윤곽을 따릅니다.",
+      "xKm": 0.149,
+      "zKm": -0.451,
+      "era": "1915",
+      "azim": -14
+    },
+    {
+      "year": "1947:",
+      "name": "군수리 151-52 백제 도로 (R144)",
+      "caption": "1947년 항공사진의 곡선 논과 모래톱이 제방 축조 전 지형을 보입니다.",
+      "xKm": -0.538,
+      "zKm": -0.661,
+      "era": "47항공",
+      "azim": 12
+    },
+    {
+      "year": "1994:",
+      "name": "동남리 62번지 (R007)",
+      "caption": "현대 부여 시가지 아래 2 m 깊이에 자연면이 보존됩니다.",
+      "xKm": 0.872,
+      "zKm": -0.528,
+      "era": "1994",
+      "azim": -20
+    }
+  ]
+}

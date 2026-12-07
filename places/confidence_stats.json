@@ -1,0 +1,35 @@
+{
+  "source": "confidence_B_last_1m.tif + U_std_1m.tif (v10.3)",
+  "tiers": [
+    {
+      "id": 1,
+      "label": "1등급 · 직접 실측 인접",
+      "color": "#2C9260",
+      "pixels": 138423,
+      "pct": 3.71,
+      "area_ha": 14.55,
+      "u_std_mean_m": 0.362,
+      "u_std_median_m": 0.384
+    },
+    {
+      "id": 2,
+      "label": "2등급 · 근거리 보간",
+      "color": "#C2923E",
+      "pixels": 967988,
+      "pct": 25.98,
+      "area_ha": 101.78,
+      "u_std_mean_m": 0.42,
+      "u_std_median_m": 0.421
+    },
+    {
+      "id": 3,
+      "label": "3등급 · 원거리 외삽",
+      "color": "#566270",
+      "pixels": 2619854,
+      "pct": 70.31,
+      "area_ha": 275.46,
+      "u_std_mean_m": 0.421,
+      "u_std_median_m": 0.421
+    }
+  ]
+}
