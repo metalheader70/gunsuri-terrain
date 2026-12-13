@@ -239,7 +239,9 @@ export async function mountHomeGallery({
     slabGroup.position.set(0, isReturnTarget ? 0 : -dropY, 0);
     tileGroup.add(slabGroup);
 
-    const sign = createMuseumCard((p.title || p.id) + '  ·  재구축 11.0');
+    const sign = createMuseumCard(p.id === 'gunsuri-b2'
+      ? '군수리사지 B-2 · 연속면 (검토용) · 11.0'
+      : (p.title || p.id) + '  ·  재구축 11.0');
     sign.group.position.set(0, 0, viewMode === 'grid' ? SLAB_SIZE * 0.5 + 1.48 : SLAB_SIZE * 0.5 + 1.05);
     sign.group.scale.setScalar(viewMode === 'grid' ? 1.46 : 1.0);
     if (isReturnTarget) sign.textMat.opacity = 1.0;
@@ -291,9 +293,10 @@ export async function mountHomeGallery({
       let mapTex = null, maxElev = t.maxElev, lat = t.lat, lon = t.lon, cellValid = null;
 
       if (t.hasPreview) {
+        const suffix = t.id === 'gunsuri-b2' ? '_b2_raw' : '';
         const [mapImg, demImg, maskImg] = await Promise.all([
-          loadImg(assetUrl('preview_map.webp')),
-          loadImg(assetUrl('preview_dem.png')).catch(() => null),
+          loadImg(assetUrl(`preview_map${suffix}.webp`)),
+          loadImg(assetUrl(`preview_dem${suffix}.png`)).catch(() => null),
           loadImg(assetUrl('preview_mask.png')).catch(() => null),
         ]);
         if (disposed) return;

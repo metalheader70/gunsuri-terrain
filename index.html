@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ko">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -290,12 +290,15 @@
     body:has(.analysis-panel.open) .delta-legend {visibility:hidden;}
   }
 </style>
+<link rel="stylesheet" href="./d9.css" />
 </head>
 <body>
 <div id="appRoot" class="app">
   <main id="viewport" class="viewport">
     <canvas id="glCanvas"></canvas>
     <div id="siteLabelsLayer" class="site-labels-layer"></div>
+    <div id="d9Layer" hidden></div>
+    <section id="d9Card" class="glass" role="dialog" aria-label="D9 하한 지지 상세" hidden></section>
 
     <!-- Archival 4-Stage Site Elevation Card (opened on clicking a 3D site pin/label) -->
     <div id="siteCard" class="glass site-card" role="dialog" aria-label="유적 표고 정보"></div>
@@ -335,6 +338,16 @@
       <button class="stage-btn" data-stage="b1">B-1 · 최초면</button>
       <button class="stage-btn" data-stage="b2">B-2 · 최후면</button>
       <button class="stage-btn" data-stage="now">현재 · 현 지표</button>
+      <div id="b2Switch" role="group" aria-label="B-2 표시" hidden>
+        <span>표시</span>
+        <button id="b2RawBtn" data-b2-view="raw" aria-pressed="true">연속면 (검토용)</button>
+        <button id="b2CanonBtn" data-b2-view="canonical" aria-pressed="false">11.0 정본</button>
+      </div>
+      <span id="scaleBadge" hidden>1:1 실척</span>
+    </div>
+    <div id="phaseNotice" class="glass" hidden>
+      <span>정본 = 연속면 + 하한 지지 (충족률: 정본 91.78% / 연속면 63.90%)</span>
+      <strong> · 계측 및 해석은 11.0 정본 기준</strong>
     </div>
 
     <!-- Top-Right View Controls & Expandable Local Studio Console -->
@@ -471,6 +484,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { createPaperAudio } from './audio.js';
 import { buildFlightPlan, sampleFlightCam, findClearView, loadGlobalPacing, saveGlobalPacing, DEFAULT_PACING } from './flight.js';
 import { mountAnalysisTools } from './analysis.js';
+import { mountD9 } from './d9.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const clamp01 = x => clamp(x, 0, 1);
@@ -671,18 +685,19 @@ async function init() {
       return { label, title: m.title || label, yearNum, file: m.file, t: m.t, fadeDur: m.fadeDur ?? 1.2, isModern: Boolean(m.isModern), morphKind: m.morphKind || null, order: idx };
     }).sort((a, b) => a.yearNum - b.yearNum || a.order - b.order);
 
-    const morphKeys = meta.morphGrid ? ['a', 'b1', 'b2', 'now'] : [];
+    const morphKeys = meta.morphGrid ? ['a', 'b1', 'b2', 'b2_raw', 'now'] : [];
+    const tilePrefix = meta.stageKey === 'b2' ? 'terrarium_b2_raw' : 'terrarium';
     const [tileImgs, mapImgs, paperAudio, maskImg, morphDemImgs, morphTexImgs, normalImgs, majorSitesData, confImg, confStats, science] = await Promise.all([
-      Promise.all([0,1,2].flatMap(dy => [0,1,2].map(dx => loadDemTile(assetUrl(`terrarium_${dx}_${dy}.png`)).then(img => ({ dx, dy, img }))))),
+      Promise.all([0,1,2].flatMap(dy => [0,1,2].map(dx => loadDemTile(assetUrl(`${tilePrefix}_${dx}_${dy}.png`)).then(img => ({ dx, dy, img }))))),
       Promise.all(mapEntries.map(async m => ({ m, img: await loadImage(assetUrl(m.file)) }))),
       createPaperAudio(story.lat ?? meta.lat ?? 42.4604, story.lon ?? meta.lon ?? -71.3489),
       meta.hasMask ? loadDemTile(assetUrl('mask.png')).catch(() => null) : Promise.resolve(null),
-      Promise.all(morphKeys.map(k => loadDemTile(assetUrl(`morph_${k}.png`)).then(img => ({ k, img })).catch(() => null))),
+      Promise.all(morphKeys.map(k => loadDemTile(assetUrl(`morph_${k}.png`)).then(img => ({ k, img })))),
       Promise.all(morphKeys.flatMap(k => ['plaster', 'delta'].map(kind =>
-        loadImage(assetUrl(`layers/historical/morph_${kind}_${k}.webp`)).then(img => ({ k, kind, img })).catch(() => null)
+        loadImage(assetUrl(`layers/historical/morph_${kind}_${k}.webp`)).then(img => ({ k, kind, img }))
       ))),
       meta.hasDetailNormal
-        ? Promise.all(morphKeys.map(k => loadImage(assetUrl(`normal_${k}.webp`)).then(img => ({ k, img })).catch(() => null)))
+        ? Promise.all(morphKeys.map(k => loadImage(assetUrl(`normal_${k}.webp`)).then(img => ({ k, img }))))
         : Promise.resolve([]),
       fetch('./places/major_sites.json').then(r => r.ok ? r.json() : null).catch(() => null),
       loadImage('./places/confidence_overlay.webp'),
@@ -693,6 +708,7 @@ async function init() {
         loadDemTile('./places/analysis_mask.png'),
         fetch('./places/diagnostic_masks_stats.json').then(r => r.json()),
         fetch('./places/baekje_v4_stats.json').then(r => r.json()),
+        fetch('./places/d9_support_11_0.json').then(r => r.json()),
       ]),
     ]);
     return {
@@ -726,6 +742,7 @@ async function init() {
     if (navPill) { navPill.style.display = ''; navPill.classList.add('on-home'); }
     document.getElementById('studioBackPill')?.classList.remove('show');
     document.getElementById('stageMorphPill')?.classList.remove('show');
+    for (const id of ['b2Switch','phaseNotice','scaleBadge','d9Layer','d9Card']) document.getElementById(id).hidden = true;
     const siteLabelsHome = document.getElementById('siteLabelsLayer');
     if (siteLabelsHome) siteLabelsHome.innerHTML = '';
     const siteCardHome = document.getElementById('siteCard');
@@ -885,8 +902,13 @@ async function init() {
     morphTexByStage[kind][k] = tx;
   }
   let activeStage = meta.stageKey || (demByStage.a ? 'a' : '');
-  const hasMorph = Boolean(demByStage.a && demByStage.b1 && demByStage.b2);
-  let demFrom = hasMorph && demByStage[activeStage] ? demByStage[activeStage] : demFlat;
+  const hasMorph = Boolean(demByStage.a && demByStage.b1 && demByStage.b2 && demByStage.b2_raw && demByStage.now);
+  // Keep the four canonical analysis grids immutable. Only display selection can return b2_raw.
+  let b2View = 'raw', trueScale = false, d9 = null;
+  const displayKey = () => activeStage === 'b2' && b2View === 'raw' ? 'b2_raw' : activeStage;
+  const d9Visibility = new Map([['b2_raw',true]]);
+  const d9Enabled = () => d9Visibility.get(displayKey()) === true;
+  let demFrom = hasMorph ? demByStage[displayKey()] : demFlat;
   let demTo = demFrom;
   let stageMorphT = 1.0;
 
@@ -904,6 +926,7 @@ async function init() {
   const MAX_ELEV = H_CAP * Math.tanh(((SPAN_M / (HALF_KM * 2000)) * SLAB_SIZE * 5.0) / H_CAP);
   let reliefMix = 1.0, reliefTarget = 1.0;
   const elevMToWorldY = (eM, rMix = reliefMix) => {
+    if (trueScale) return (eM - demMinM) * KM_TO_WORLD / 1000;
     const yStd = Math.pow(clamp01((eM - demMinM) / SPAN_M), 0.90) * MAX_ELEV;
     if (rMix <= 0.001) return yStd;
     const zRel = Math.max(0, eM - demMinM);
@@ -1041,7 +1064,7 @@ async function init() {
     return lbl === '2026' || lbl === 'Today' || String(lbl).toLowerCase().includes('modern');
   };
   let curEra = mapEntries[0]?.label || '2026', prevEra = curEra, eraMix = 1.0;
-  const [diagImg, v4Img, eligibility, diagStats, v4Stats] = science;
+  const [diagImg, v4Img, eligibility, diagStats, v4Stats, d9Data] = science;
   const [confTex, diagTex, v4Tex] = [confImg, diagImg, v4Img].map(img => {
     const tex = new THREE.Texture(img);
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -1058,10 +1081,11 @@ async function init() {
   floodTex.flipY = true;
   floodTex.colorSpace = THREE.SRGBColorSpace;
   floodTex.needsUpdate = true;
-  const initBaseTex = morphTexByStage.plaster?.[activeStage] || mapTexByLabel.get(curEra);
+  const initBaseTex = morphTexByStage.plaster?.[displayKey()] || mapTexByLabel.get(curEra);
+  const initialMap = resolveRuntimeEraTex(curEra);
   const xfadeUniforms = {
-    uMapA: { value: mapTexByLabel.get(curEra) },
-    uMapB: { value: mapTexByLabel.get(curEra) },
+    uMapA: { value: initialMap },
+    uMapB: { value: initialMap },
     uBaseTex: { value: initBaseTex },
     uConfTex: { value: confTex },
     uDiagTex: { value: diagTex }, uV4Tex: { value: v4Tex }, uFloodTex: { value: floodTex },
@@ -1080,9 +1104,9 @@ async function init() {
     nt.needsUpdate = true;
     normalTexByStage[k] = nt;
   }
-  const initNormalTex = normalTexByStage[activeStage] || null;
+  const initNormalTex = normalTexByStage[displayKey()] || null;
   const slabMat = new THREE.MeshStandardMaterial({
-    map: mapTexByLabel.get(curEra),
+    map: initialMap,
     normalMap: initNormalTex,
     normalScale: new THREE.Vector2(0.85, 0.85),
     roughness: 0.88,
@@ -1215,6 +1239,7 @@ async function init() {
       pinLight.position.y = yG + 0.24;
     }
     if (typeof syncSiteOverlaysTerrain === 'function') syncSiteOverlaysTerrain();
+    d9?.syncTerrain();
     if (analysisTools) analysisTools.syncTerrain();
   }
 
@@ -1327,9 +1352,10 @@ async function init() {
   }
 
   const camera = new THREE.PerspectiveCamera(33.5, viewportEl.clientWidth / viewportEl.clientHeight, 0.12, 140);
+  const overviewDistance = aspect => clamp(15.5 / aspect,19.5,42);
   const restCam = thumbMode
     ? { lx: 0, lz: 0, ly: 0.04, dist: 24.2, elev: 56, azim: 0 }
-    : { lx: 0, lz: 0, ly: 0.05, dist: 19.5, elev: 48, azim: 0 };
+    : { lx: 0, lz: 0, ly: 0.05, dist: overviewDistance(camera.aspect), elev: 48, azim: 0 };
   const cam = handoffCam ? { ...handoffCam } : { ...restCam };
   if (thumbMode) {
     camera.fov = 32.5; camera.updateProjectionMatrix();
@@ -1347,8 +1373,8 @@ async function init() {
 
   function resolveRuntimeEraTex(label) {
     const entry = mapEntryByLabel.get(String(label));
-    if (entry?.morphKind && hasMorph && morphTexByStage[entry.morphKind]?.[activeStage]) {
-      return morphTexByStage[entry.morphKind][activeStage];
+    if (entry?.morphKind && hasMorph && morphTexByStage[entry.morphKind]?.[displayKey()]) {
+      return morphTexByStage[entry.morphKind][displayKey()];
     }
     return mapTexByLabel.get(String(label));
   }
@@ -1373,22 +1399,47 @@ async function init() {
 
   // Wire Top-Center Live Stage Morph Pill (A <-> B-1 <-> B-2)
   const stageMorphPill = document.getElementById('stageMorphPill');
+  const displaySwitch = document.getElementById('b2Switch');
+  const notice = document.getElementById('phaseNotice');
+  const scaleBadge = document.getElementById('scaleBadge');
+  const displayTitle = () => displayKey()==='b2_raw' ? 'B-2 연속면 · 검토용' : 'B-2 11.0 정본';
+  const syncDisplay = () => {
+    displaySwitch.hidden = activeStage !== 'b2' || thumbMode;
+    notice.hidden = displayKey() !== 'b2_raw' || thumbMode;
+    scaleBadge.hidden = !trueScale;
+    for (const b of displaySwitch.querySelectorAll('[data-b2-view]')) {
+      b.setAttribute('aria-pressed', String(b.dataset.b2View === b2View));
+    }
+    stageMorphPill.dataset.surface = displayKey();
+    stageMorphPill.dataset.scale = trueScale ? '1:1' : 'emphasis';
+    if (activeStage === 'b2') {
+      const title = '군수리사지 ' + displayTitle();
+      document.getElementById('placeTitle').textContent = title;
+      document.title = title + ' · 재구축 11.0';
+      updateFloorPlacard(title);
+    }
+    d9?.setEnabled(d9Enabled());
+  };
   const syncStageButtons = () => {
     if (!stageMorphPill) return;
     stageMorphPill.querySelectorAll('.stage-btn').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.stage === activeStage);
     });
   };
-  function morphToStage(nextKey) {
-    if (!hasMorph || !demByStage[nextKey] || nextKey === activeStage) return;
+  function morphToStage(nextKey, nextView = b2View) {
+    if (!hasMorph || !['a','b1','b2','now'].includes(nextKey)) return;
+    const compare = nextKey === 'b2' && activeStage === 'b2' && nextView !== b2View;
+    if (!compare && nextKey === activeStage) return;
     // Snapshot current interpolated heights so mid-morph interruptions stay seamless
     const snap = new Float32Array(GRID * GRID);
     const u = stageMorphT >= 0.999 ? 1.0 : easeInOut(stageMorphT);
     for (let k = 0; k < GRID * GRID; k++) snap[k] = u >= 1.0 ? demTo[k] : lerp(demFrom[k], demTo[k], u);
-    demFrom = snap;
-    demTo = demByStage[nextKey];
-    stageMorphT = 0.0;
     activeStage = nextKey;
+    b2View = nextView;
+    const key = displayKey();
+    demTo = demByStage[key];
+    demFrom = compare ? demTo : snap;
+    stageMorphT = compare ? 1 : 0;
     syncStageButtons();
     const stageTitles = {
       a: '군수리사지 A · 백제 직전 자연면',
@@ -1396,32 +1447,53 @@ async function init() {
       b2: '군수리사지 B-2 · 백제 최후 사용면',
       now: '군수리사지 현재 · 현 지표 LiDAR',
     };
-    if (stageTitles[nextKey]) {
+    if (stageTitles[nextKey] && nextKey !== 'b2') {
       document.getElementById('placeTitle').textContent = stageTitles[nextKey] + ' · 재구축 11.0';
       document.title = stageTitles[nextKey] + ' · 재구축 11.0';
       updateFloorPlacard(stageTitles[nextKey]);
     }
-    if (normalTexByStage[nextKey]) {
-      slabMat.normalMap = normalTexByStage[nextKey];
-      slabMat.needsUpdate = true;
-    }
-    if (morphTexByStage.plaster?.[nextKey]) {
-      xfadeUniforms.uBaseTex.value = morphTexByStage.plaster[nextKey];
-    }
-    // If viewing plaster or delta-Z layer, crossfade texture to match the new stage!
+    slabMat.normalMap = normalTexByStage[key];
+    xfadeUniforms.uBaseTex.value = morphTexByStage.plaster[key];
+    // Ordinary stage changes morph. A B-2 comparison swaps every channel in the same frame.
     const curEntry = mapEntryByLabel.get(curEra);
-    if (curEntry?.morphKind && morphTexByStage[curEntry.morphKind]?.[activeStage]) {
-      const nextTex = morphTexByStage[curEntry.morphKind][activeStage];
-      xfadeUniforms.uMapA.value = xfadeUniforms.uMapB.value;
+    if (curEntry?.morphKind) {
+      const nextTex = morphTexByStage[curEntry.morphKind][key];
+      xfadeUniforms.uMapA.value = compare ? nextTex : xfadeUniforms.uMapB.value;
       xfadeUniforms.uMapB.value = nextTex;
-      eraMix = 0.0;
+      eraMix = compare ? 1 : 0;
+      xfadeUniforms.uMix.value = eraMix;
+      xfadeUniforms.uModA.value = xfadeUniforms.uModB.value = 0;
+    } else if (compare && mapEntryByLabel.get(prevEra)?.morphKind) {
+      xfadeUniforms.uMapA.value = resolveRuntimeEraTex(prevEra);
     }
+    syncDisplay();
+    if (compare) syncTerrainMesh();
     if (typeof syncSiteCardActiveStage === 'function') syncSiteCardActiveStage();
     if (analysisTools) analysisTools.syncStage();
+  }
+  function toggleD9(on) {
+    d9Visibility.set(displayKey(), Boolean(on));
+    d9?.setEnabled(on);
+    analysisTools?.syncStage();
+  }
+  function setScale(value) {
+    if (trueScale === value) return;
+    trueScale = value;
+    applyLighting(1.0 - 0.62 * dimAlpha);
+    if (optRelief) optRelief.disabled = trueScale;
+    if (tgt.dist < 4) tgt.ly = elevAtKm(tgt.lx/KM_TO_WORLD, tgt.lz/KM_TO_WORLD);
+    scaleBadge.hidden = !trueScale;
+    stageMorphPill.dataset.scale = trueScale ? '1:1' : 'emphasis';
+    syncTerrainMesh();
+    analysisTools?.syncStage();
   }
   if (stageMorphPill) {
     stageMorphPill.classList.toggle('show', hasMorph && !thumbMode);
     syncStageButtons();
+    syncDisplay();
+    for (const button of displaySwitch.querySelectorAll('button')) {
+      button.addEventListener('click', () => morphToStage('b2',button.dataset.b2View), {signal});
+    }
     stageMorphPill.querySelectorAll('.stage-btn').forEach(btn => {
       btn.onclick = e => {
         e.stopPropagation();
@@ -1535,7 +1607,7 @@ async function init() {
           </button>
         `).join('')}
       </div>
-      <div class="site-card-foot">EPSG:5186 (${Math.round(site.E)}, ${Math.round(site.N)}) · ${basisNote} · 앵커 ${site.grade}등급 · 재구축 11.0</div>
+      <div class="site-card-foot">EPSG:5186 (${Math.round(site.E)}, ${Math.round(site.N)}) · ${basisNote} · 앵커 ${site.grade}등급 · 11.0 정본 기준</div>
     `;
     siteCardEl.classList.add('open');
     siteCardEl.onclick = e => e.stopPropagation();
@@ -1557,6 +1629,7 @@ async function init() {
 
   function selectMajorSite(site) {
     if (!site || studioActive) return;
+    d9?.close();
     if (filmPlaying || filmActive) exitFilmToExplore();
     if (activePlace) clearPlacePin();
     selectedSiteId = site.id;
@@ -1670,10 +1743,12 @@ async function init() {
     siteLabelsLayer.style.display = '';
     const vw = viewportEl.clientWidth, vh = viewportEl.clientHeight;
     const vpRect = viewportEl.getBoundingClientRect();
-    const cardOpen = siteCardEl?.classList.contains('open');
-    const cardRect = cardOpen ? siteCardEl.getBoundingClientRect() : null;
+    const activeCard = document.querySelector('#siteCard.open,#d9Card:not([hidden])');
+    const cardRect = activeCard?.getBoundingClientRect();
     const anEl = document.getElementById('analysisPanel');
     const anRect = anEl?.classList.contains('open') ? anEl.getBoundingClientRect() : null;
+    const noticeRect = !notice.hidden && notice.getBoundingClientRect();
+    const probeRect = document.querySelector('#probeReadout.show')?.getBoundingClientRect();
     const hitsBox = (x, y, box, padX = 48, padY = 26) => {
       if (!box) return false;
       const bx0 = box.left - vpRect.left - padX, bx1 = box.right - vpRect.left + padX;
@@ -1683,7 +1758,9 @@ async function init() {
     for (const item of siteOverlayItems) {
       const el = item.pillEl;
       if (!el) continue;
-      _projV.set(item.xW, item.pinG.position.y + item.stemH + 0.04, item.zW);
+      const pinScale = Math.min(1,cam.dist/6);
+      item.pinG.scale.setScalar(pinScale);
+      _projV.set(item.xW, item.pinG.position.y + (item.stemH + 0.04)*pinScale, item.zW);
       _projV.project(camera);
       if (_projV.z > 1.0 || _projV.z < -1.0 || _projV.x < -1.08 || _projV.x > 1.08 || _projV.y < -1.08 || _projV.y > 1.08) {
         el.style.display = 'none';
@@ -1693,7 +1770,9 @@ async function init() {
       const sy = (-_projV.y * 0.5 + 0.5) * vh;
       const isSelected = selectedSiteId === item.site.id;
       const hitsNavCtrl = sx > vw - 86 && sy > vh - 210;
-      if (sx < 28 || sx > vw - 28 || sy < 64 || sy > vh - 86 || hitsNavCtrl || (!isSelected && (hitsBox(sx, sy, cardRect) || hitsBox(sx, sy, anRect)))) {
+      if (sx < 28 || sx > vw - 28 || sy < 64 || sy > vh - 86 || hitsNavCtrl ||
+          hitsBox(sx,sy,noticeRect) || hitsBox(sx,sy,probeRect) ||
+          (!isSelected && (hitsBox(sx, sy, cardRect) || hitsBox(sx, sy, anRect)))) {
         el.style.display = 'none';
         continue;
       }
@@ -2026,7 +2105,7 @@ async function init() {
     setEraExplorer(label, true);
     const idx = timelineStops.findIndex(s => s.kind === 'map' && s.label === curEra);
     if (idx >= 0) activeStopIdx = idx;
-    tgt.lx = 0; tgt.lz = 0; tgt.ly = 0.05; tgt.dist = 19.5; tgt.elev = 48;
+    tgt.lx = 0; tgt.lz = 0; tgt.ly = 0.05; tgt.dist = restCam.dist; tgt.elev = 48;
     tgt.azim = shortestAzim(cam.azim, 0);
     syncViewSeg(false);
   }
@@ -2249,9 +2328,9 @@ async function init() {
       clearPlacePin();
       const goingTop = tgt.elev < 78;
       if (goingTop) {
-        tgt.lx = 0; tgt.lz = 0; tgt.ly = 0; tgt.dist = 25.5; tgt.elev = 89.4; tgt.azim = 0;
+        tgt.lx = 0; tgt.lz = 0; tgt.ly = 0; tgt.dist = Math.max(25.5,restCam.dist); tgt.elev = 89.4; tgt.azim = 0;
       } else {
-        tgt.lx = 0; tgt.lz = 0; tgt.ly = 0.05; tgt.dist = 19.5; tgt.elev = 48; tgt.azim = 0;
+        Object.assign(tgt,restCam);
       }
       syncViewSeg(goingTop);
     };
@@ -2262,7 +2341,7 @@ async function init() {
   const zoomBy = factor => {
     if (studioActive) return;
     if (filmPlaying || filmActive) exitFilmToExplore();
-    tgt.dist = clamp(tgt.dist * factor, 3.2, 34.0);
+    tgt.dist = clamp(tgt.dist * factor, 1.0, Math.max(34,restCam.dist*1.15));
   };
   const resetCompassOrView = () => {
     if (studioActive) return;
@@ -2284,15 +2363,17 @@ async function init() {
   // Keyboard navigation along the timeline + zoom (+ / -) + reset (0)
   window.addEventListener('keydown', e => {
     const tag = document.activeElement?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || document.activeElement?.getAttribute('contenteditable') === 'true') return;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || document.activeElement?.getAttribute('contenteditable') === 'true') return;
+    if (tag === 'BUTTON' && e.code === 'Space') return;
     if (e.key === 'Escape') {
       const anyPopOpen = Boolean(document.querySelector('.city-menu.open, .settings-pop.open, .about-pop.open, .pace-pop.open, .ev-pop.open, .render-pop.open'));
       if (anyPopOpen) {
-        document.querySelectorAll('.open').forEach(el => el.classList.remove('open'));
+        document.querySelectorAll('.city-menu.open,.settings-pop.open,.about-pop.open,.pace-pop.open,.ev-pop.open,.render-pop.open').forEach(el => el.classList.remove('open'));
         return;
       }
       if (studioActive) { setStudioMode(false); return; }
       if (analysisTools?.isPanelOpen()) { analysisTools.closePanel(); return; }
+      if (d9?.selected()) { d9.close(); return; }
       if (selectedSiteId) { clearSelectedSite(); return; }
       if (activePlace || filmPlaying) { clearPlacePin(); return; }
       if (placesList.length >= 2) { openHome(true); return; }
@@ -2353,7 +2434,7 @@ async function init() {
     const factor = Math.exp(e.deltaY * sens);
     if (wheelHook && wheelHook(factor)) return;
     if (filmPlaying || filmActive) exitFilmToExplore();
-    tgt.dist = clamp(tgt.dist * factor, 3.2, 34.0);
+    tgt.dist = clamp(tgt.dist * factor, 1.0, Math.max(34,restCam.dist*1.15));
   };
 
   // Mobile / tablet touch gestures: 1-finger pan, 2-finger pinch zoom + twist orbit + vertical tilt
@@ -2395,7 +2476,7 @@ async function init() {
       tgt.lz = clamp(touchState.lz0 - rx * Math.sin(az) + rz * Math.cos(az), -SLAB_SIZE * 0.52, SLAB_SIZE * 0.52);
     } else {
       const zoomRatio = touchState.dist / Math.max(10, cur.dist);
-      tgt.dist = clamp(touchState.dist0 * zoomRatio, 3.2, 34.0);
+      tgt.dist = clamp(touchState.dist0 * zoomRatio, 1.0, Math.max(34,restCam.dist*1.15));
       let dAng = (cur.angle - touchState.angle) * 180 / Math.PI;
       if (dAng > 180) dAng -= 360; else if (dAng < -180) dAng += 360;
       tgt.azim = touchState.az0 + dAng;
@@ -2429,18 +2510,18 @@ async function init() {
   syncTerrainMesh();
 
   const applyLighting = (gDim = 1.0) => {
+    // The 2048 grid encodes normals of an 8x residual. At 1:1 both lighting styles use its inverse.
+    slabMat.normalScale.setScalar(trueScale ? 1 / 8 : (rakingEnabled ? 1.05 : 0.65));
     if (rakingEnabled) {
       sun.position.set(-16.5, 4.4, 6.2);
       sun.intensity = 2.45 * gDim;
       fill.intensity = 0.56 * gDim;
       amb.intensity = 0.22 * gDim;
-      slabMat.normalScale.set(1.05, 1.05);
     } else {
       sun.position.set(-13.5, 7.6, 5.2);
       sun.intensity = 2.20 * gDim;
       fill.intensity = 0.72 * gDim;
       amb.intensity = 0.28 * gDim;
-      slabMat.normalScale.set(0.65, 0.65);
     }
   };
   applyLighting(1.0);
@@ -2450,6 +2531,7 @@ async function init() {
   const optDof = document.getElementById('optDof');
   const optHiRes = document.getElementById('optHiRes');
   const optRelief = document.getElementById('optRelief');
+  if (optRelief) optRelief.disabled = trueScale;
   const optRaking = document.getElementById('optRaking');
   const optSiteLabels = document.getElementById('optSiteLabels');
   const optSitePolys = document.getElementById('optSitePolys');
@@ -2551,6 +2633,11 @@ async function init() {
       rebuildDofRT(fw, fh);
     } else {
       viewportEl.classList.remove('studio-matte');
+      if (!thumbMode) {
+        const overview = tgt.dist === restCam.dist && tgt.lx === 0 && tgt.lz === 0;
+        restCam.dist = overviewDistance(vw / vh);
+        if (overview) tgt.dist=restCam.dist;
+      }
       canvas.style.width = '100%'; canvas.style.height = '100%';
       stageRect = { w: vw, h: vh };
       camera.aspect = vw / vh; camera.updateProjectionMatrix();
@@ -2570,12 +2657,34 @@ async function init() {
   const analysisBtn = document.getElementById('analysisBtn');
   if (analysisBtn && !thumbMode && hasMorph) analysisBtn.style.display = 'inline-flex';
   if (!thumbMode && hasMorph) {
+    d9 = mountD9({
+      THREE, scene, camera, canvas, viewportEl, signal, KM_TO_WORLD, data:d9Data,
+      elevMToWorldY, elevAtKm, getDistance:() => cam.dist, getDisplay:displayKey,
+      beforeSelect() {
+        if (filmPlaying || filmActive) exitFilmToExplore();
+        if (activePlace) clearPlacePin();
+        clearSelectedSite();
+        if (innerWidth < 1001) analysisTools?.closePanel();
+      },
+      focus(item) {
+        if (filmPlaying || filmActive) exitFilmToExplore();
+        const grid = item.plateau?.grid;
+        const x = grid ? grid.xKm + grid.width * grid.dxKm / 2 : item.xKm;
+        const z = grid ? grid.zKm + grid.height * grid.dzKm / 2 : item.zKm;
+        Object.assign(tgt, {lx:x * KM_TO_WORLD, lz:z * KM_TO_WORLD, ly:elevAtKm(x,z),
+          dist:grid ? Math.max(1.3,Math.max(grid.width,grid.height)*0.024) : 1.14, elev:52});
+        syncViewSeg(false);
+      },
+    });
+    d9.setEnabled(d9Enabled());
     analysisTools = mountAnalysisTools({
       THREE, scene, camera, viewportEl, slabMesh, maskVert, GRID, HALF_KM, SLAB_SIZE, KM_TO_WORLD,
       CENTER_E: majorSitesData?.centerE ?? 191928.0,
       CENTER_N: majorSitesData?.centerN ?? 407680.0,
       demByStage, elevMToWorldY, elevAtKm, currentElevAtIdx,
       getActiveStage: () => activeStage,
+      getDisplay:displayKey, getD9:d9Enabled, setD9:toggleD9,
+      getScale:() => trueScale, setScale, d9, d9Data,
       getReliefMix: () => reliefMix,
       getCurEra: () => curEra,
       getIsHistoricalEra: () => {
@@ -2608,6 +2717,7 @@ async function init() {
     camera.lookAt(cam.lx, cam.ly, cam.lz);
     camera.updateMatrixWorld();
     updateSiteLabelPositions();
+    d9?.frame(!studioActive && !exporting && !filmPlaying);
     if (holoGroup.visible) {
       const camToPin = camera.position.distanceTo(holoGroup.position);
       const portraitCapScale = camera.aspect < 0.92 ? clamp(camera.aspect * 1.32, 0.74, 1.0) : 1.0;
@@ -2766,6 +2876,7 @@ async function init() {
     camera.lookAt(cam.lx, cam.ly, cam.lz);
     camera.updateMatrixWorld();
     updateSiteLabelPositions();
+    d9?.frame(!studioActive && !exporting && !filmPlaying);
     if (compassNeedle) {
       compassNeedle.style.transform = `rotate(${-cam.azim.toFixed(1)}deg)`;
       const normAz = Math.abs(((cam.azim % 360) + 540) % 360 - 180);
@@ -2814,6 +2925,15 @@ async function init() {
     window.onmouseup = null;
     if (dofRT) { dofRT.depthTexture?.dispose(); dofRT.dispose(); }
     if (analysisTools) { try { analysisTools.cleanup(); } catch {} analysisTools = null; }
+    d9?.dispose();
+    d9 = null;
+    notice.hidden = displaySwitch.hidden = scaleBadge.hidden = true;
+    for (const group of [normalTexByStage,morphTexByStage.plaster,morphTexByStage.delta]) {
+      for (const tex of Object.values(group)) tex.dispose();
+    }
+    for (const {img} of [...tileImgs,...morphDemImgs]) img.close?.();
+    maskImg?.close?.();
+    eligibility.close?.();
     for (const tex of [confTex, diagTex, v4Tex, floodTex]) tex.dispose();
     if (floorInkTx) { try { floorInkTx.dispose(); } catch {} }
     for (const d of floorPlacardDisposables) { try { d.dispose(); } catch {} }

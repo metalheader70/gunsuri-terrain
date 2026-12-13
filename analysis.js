@@ -25,6 +25,7 @@ export function mountAnalysisTools(ctx) {
     SLAB_SIZE, KM_TO_WORLD, CENTER_E, CENTER_N, demByStage, elevMToWorldY,
     elevAtKm, getActiveStage, getReliefMix, getCurEra, getIsHistoricalEra,
     xfadeUniforms, confTex, confStats, diagStats, v4Stats, validLand, majorSites, signal,
+    getDisplay, getD9, setD9, getScale, setScale, d9, d9Data,
   } = ctx;
 
   const analysisBtn = document.getElementById('analysisBtn');
@@ -52,7 +53,7 @@ export function mountAnalysisTools(ctx) {
   const disposables = [];
   const hasAllStages = Boolean(demByStage.a && demByStage.b1 && demByStage.b2 && demByStage.now);
 
-  // Sample exact elevation (in meters) from any stage DEM at (xKm, zKm)
+  // Probe, profile and flood always sample the four 11.0 reference grids.
   function sampleStageElevM(stageKey, xKm, zKm) {
     const arr = demByStage[stageKey];
     if (!arr) return null;
@@ -119,7 +120,7 @@ export function mountAnalysisTools(ctx) {
     const pct = counts.map(n => n*100/total);
     const sStr = sigma.toFixed(2);
     const el = floodReadout();
-    el.dataset.stats = JSON.stringify({ stage, h, sigma, total, counts, pct });
+    el.dataset.stats = JSON.stringify({ stage, h, sigma, total, counts, pct, basis:'11.0' });
     el.innerHTML = bands.map(([name, ruleFn, color],i) =>
       `<div class="leg-row"><i class="leg-sw" style="background:${color}"></i>${name} · ${ruleFn(sStr).replace('<','&lt;')}<b>${pct[i].toFixed(2)}%</b></div>`
     ).join('');
@@ -313,7 +314,7 @@ export function mountAnalysisTools(ctx) {
         <div class="slice-legend">
           <span class="sl-item ${active === 'a' ? 'act' : ''}"><i style="background:#9EA8A4;"></i>A 자연면</span>
           <span class="sl-item ${active === 'b1' ? 'act' : ''}"><i style="background:#DFB66E;"></i>B-1 최초</span>
-          <span class="sl-item ${active === 'b2' ? 'act' : ''}"><i style="background:#D95F3B;"></i>B-2 최후</span>
+          <span class="sl-item ${active === 'b2' ? 'act' : ''}"><i style="background:#D95F3B;"></i>B-2 정본</span>
           <span class="sl-item ${active === 'now' ? 'act' : ''}"><i style="background:#7FA0C4;"></i>현재 LiDAR</span>
         </div>
         <button id="sliceCloseBtn" class="icon-btn slice-close" title="단면 닫기">×</button>
@@ -362,7 +363,7 @@ export function mountAnalysisTools(ctx) {
       deltaLegendEl.classList.remove('open');
       return;
     }
-    let html = '';
+    let html = getD9() ? d9.legend() : '';
     const section = (title,items,note='') => {
       html += `<div class="leg-sec"><div class="leg-title">${title}</div>` +
         items.map(({color,label}) => `<div class="leg-row"><i class="leg-sw" style="background:${color}"></i>${label}</div>`).join('') +
@@ -377,7 +378,7 @@ export function mountAnalysisTools(ctx) {
           ...bands.map(([name,,color])=>({color,label:name})),
           {color:'repeating-linear-gradient(135deg,#586c7c 0 2px,#a4b4c0 2px 5px)',label:'③ 하상 등 계산 제외 (빗금)'},
         ],
-        '±1σ 밖 구간 표시 · 저지 배수 방향 결정 불가');
+        '11.0 정본 기준 · 저지 배수 방향 결정 불가');
     }
     if (!state.waterOn && !state.confOn && (getCurEra()==='ΔZ' || (getCurEra()==='고지형' && getActiveStage()!=='now'))) {
       section('③ 1947 하상·모래톱',[{color:'#abbcc4',label:'빗금 · 고대 육상면 비복원'}]);
@@ -389,7 +390,8 @@ export function mountAnalysisTools(ctx) {
     })), '11·12등급 · 대리 A 격리 공백');
     if (getCurEra() === 'ΔZ') {
       const {title,items} = DELTA_LEGENDS[getActiveStage()];
-      section(title,items,getActiveStage()==='b1'?'T_fill 절대 체적 해석 금지':'');
+      section(getDisplay()==='b2_raw' ? 'B-2 연속면 − B-1 · 검토용' : title,
+        items,getActiveStage()==='b1'?'T_fill 절대 체적 해석 금지':'');
     }
     deltaLegendEl.innerHTML = html;
     deltaLegendEl.classList.toggle('open',Boolean(html));
@@ -452,8 +454,9 @@ export function mountAnalysisTools(ctx) {
       <span class="pr-sep">|</span>
       <span class="pr-v ${st === 'a' ? 'act' : ''}" data-stage="a">A ${zA.toFixed(2)}</span>
       <span class="pr-v ${st === 'b1' ? 'act' : ''}" data-stage="b1">B-1 ${zB1.toFixed(2)}</span>
-      <span class="pr-v ${st === 'b2' ? 'act' : ''}" data-stage="b2">B-2 ${zB2.toFixed(2)}</span>
+      <span class="pr-v ${st === 'b2' ? 'act' : ''}" data-stage="b2">B-2 정본 ${zB2.toFixed(2)}</span>
       <span class="pr-v ${st === 'now' ? 'act' : ''}" data-stage="now">현재 ${zNow.toFixed(2)}m</span>
+      <span class="probe-basis">11.0 정본 기준</span>
     `;
     probeEl.classList.add('show');
   };
@@ -475,9 +478,28 @@ export function mountAnalysisTools(ctx) {
       <button id="anCloseBtn" class="icon-btn" style="width:22px;height:22px;font-size:15px;" title="닫기">×</button>
     </div>
 
+    <div class="an-block" id="phaseAOptions">
+      <div class="an-lbl-row">
+        <span>수직 배율</span>
+        <div class="scale-seg" role="group" aria-label="수직 배율">
+          <button class="an-chip" id="scaleEmphasis">강조</button>
+          <button class="an-chip" id="scaleReal">1:1 실척</button>
+        </div>
+      </div>
+      <label class="set-row">
+        <span>D9 하한 지지 표지 (28곳)<span class="set-sub">B-2 하한의 위치와 영향 범위</span></span>
+        <input id="optD9On" type="checkbox" class="sw" />
+      </label>
+      <select id="d9Jump" aria-label="D9 상세와 위치 확대">
+        <option value="">표지 선택 및 위치 확대</option>
+        ${d9Data.items.map(i => `<option value="${i.cyl_id}">${i.cyl_id} · ${i.rid} · ${i.cause_type} ${i.cause_name}</option>`).join('')}
+      </select>
+      <div class="set-sub" id="supportNote">하한 2,202칸을 0.30 m 허용차로 비교했습니다. 정본은 지면 상한과 절단 보정도 적용합니다. 1 m 격자에서 정본이 더 낮은 곳은 절단부 37화소입니다.</div>
+    </div>
+
     <div class="an-block">
       <label class="set-row">
-        <span>고수위 · ±1σ<span class="set-sub">면별 1σ 적용 (A 1.18 · B-1 1.97 · B-2 1.51 · 현재 0.15 m) · ③ 하상 제외</span></span>
+        <span>고수위 · ±1σ<span class="set-sub">11.0 정본 (A 1.18 · B-1 1.97 · B-2 1.51 · 현재 0.15 m) · ③ 하상 제외</span></span>
         <input id="optWaterOn" type="checkbox" class="sw" />
       </label>
       <div class="an-slider-row">
@@ -495,7 +517,7 @@ export function mountAnalysisTools(ctx) {
 
     <div class="an-block">
       <label class="set-row">
-        <span>4단계 토층 단면 슬라이서<span class="set-sub">A · B-1 · B-2 · 현재 지층 프로파일</span></span>
+        <span>4단계 토층 단면 슬라이서<span class="set-sub">A · B-1 · B-2 · 현재 · 11.0 정본 기준</span></span>
         <input id="optSliceOn" type="checkbox" class="sw" />
       </label>
       <div class="an-axis-row">
@@ -548,6 +570,7 @@ export function mountAnalysisTools(ctx) {
 
   const setPanelOpen = flag => {
     state.panelOpen = Boolean(flag);
+    if (state.panelOpen && innerWidth < 1001) d9.close();
     analysisPanel.classList.toggle('open', state.panelOpen && !state.hidden);
     if (analysisBtn) analysisBtn.classList.toggle('active', state.panelOpen);
   };
@@ -562,6 +585,28 @@ export function mountAnalysisTools(ctx) {
     };
   }
   analysisPanel.querySelector('#anCloseBtn').onclick = () => setPanelOpen(false);
+
+  const supportToggle = analysisPanel.querySelector('#optD9On');
+  const jump = analysisPanel.querySelector('#d9Jump');
+  const scaleButtons = [analysisPanel.querySelector('#scaleEmphasis'),analysisPanel.querySelector('#scaleReal')];
+  function syncViewOptions() {
+    supportToggle.checked = getD9();
+    jump.hidden = !getD9();
+    analysisPanel.querySelector('#supportNote').hidden = getActiveStage()!=='b2';
+    scaleButtons.forEach((btn,i) => {
+      const active = Boolean(i) === getScale();
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+  }
+  supportToggle.onchange = () => setD9(supportToggle.checked);
+  jump.onchange = () => {
+    if (jump.value) d9.select(jump.value,true);
+    jump.value = '';
+    jump.blur();
+  };
+  scaleButtons.forEach((btn,i) => { btn.onclick = () => setScale(Boolean(i)); });
+  syncViewOptions();
 
   // Water events
   const optWaterOn = analysisPanel.querySelector('#optWaterOn');
@@ -635,6 +680,7 @@ export function mountAnalysisTools(ctx) {
       if (state.sliceOn) syncSlice();
     },
     syncStage() {
+      syncViewOptions();
       syncWaterPlane();
       syncLegend();
       syncProbeStage();
