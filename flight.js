@@ -1,5 +1,5 @@
 /**
- * Paper Terrain — Shared C-infinity Flight-Path Choreographer, Sampler & Global Pacing Store.
+ * Paper Terrain · Shared C-infinity Flight-Path Choreographer, Sampler & Global Pacing Store.
  * Used identically by both Explore (all timeline dots) and Video Studio (curated video subset).
  */
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));

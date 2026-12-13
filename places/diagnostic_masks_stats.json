@@ -1,0 +1,128 @@
+{
+  "version": "재구축 11.0",
+  "source": "진단_가림마스크_11_0.gpkg",
+  "layers": {
+    "국소위험_가림마스크": {
+      "features": 3,
+      "area_ha": 7.741698002664595,
+      "geometry": "MultiPolygon"
+    },
+    "닫힌웅덩이_원인분류": {
+      "features": 17,
+      "area_ha": 44.42322517760808,
+      "geometry": "Polygon"
+    },
+    "대리A_신규공백30m": {
+      "features": 9,
+      "area_ha": 4.383458898258268,
+      "geometry": "Polygon"
+    },
+    "대리A_검토공백30m": {
+      "features": 10,
+      "area_ha": 5.6750771705138705,
+      "geometry": "Polygon"
+    },
+    "대리A_선행4밴드_소실": {
+      "features": 8,
+      "area_ha": 3.900665173379878,
+      "geometry": "Polygon"
+    },
+    "대리A_검토범위": {
+      "features": 8,
+      "area_ha": 6.64516642665671,
+      "geometry": "Polygon"
+    },
+    "D6_굴착마스크": {
+      "features": 39,
+      "area_ha": 2.788718996003423,
+      "geometry": "Polygon"
+    },
+    "D7_경사보간": {
+      "features": 6,
+      "area_ha": 13.46040109456735,
+      "geometry": "Polygon"
+    },
+    "D9_원통_위험구역": {
+      "features": 28,
+      "area_ha": 0.9557835158491054,
+      "geometry": "MultiPolygon"
+    },
+    "D6_고리경계_신규단차": {
+      "features": 137,
+      "area_ha": 0.0,
+      "geometry": "LineString",
+      "length_m": 137.0113153689308,
+      "by_stage": {
+        "B_last": 64,
+        "B_first_adjusted": 50,
+        "A_adjusted": 23
+      }
+    }
+  },
+  "local": [
+    {
+      "구분": "북서 단구 A 과소 구역",
+      "면적_ha": 3.795
+    },
+    {
+      "구분": "생토 접면 A 과소 · 발굴 후 절토 구역",
+      "면적_ha": 0.947
+    },
+    {
+      "구분": "R108·R123 수준 기준 충돌 구역",
+      "면적_ha": 2.999
+    }
+  ],
+  "pools": {
+    "추세·현대지형 유래 저지 (직접 관측 원거리)": 13,
+    "실측 저지 후보 (인접 R214, 거리 29 m)": 1,
+    "실측 저지 후보 (인접 R100, 거리 5 m)": 1,
+    "실측 저지 후보 (인접 R086, 거리 2 m)": 1,
+    "실측 저지 후보 (인접 R100, 거리 32 m)": 1
+  },
+  "legend": [
+    {
+      "label": "닫힌 웅덩이",
+      "color": "#197994",
+      "count": 17
+    },
+    {
+      "label": "북서 단구",
+      "color": "#ca7123",
+      "count": 1
+    },
+    {
+      "label": "생토 과소·절토",
+      "color": "#754091",
+      "count": 1
+    },
+    {
+      "label": "R108/R123 충돌",
+      "color": "#bb2658",
+      "count": 1
+    },
+    {
+      "label": "D6 단차 137쌍",
+      "color": "#1346ab",
+      "count": 137
+    },
+    {
+      "label": "D9 원통 28개",
+      "color": "#df321d",
+      "count": 28
+    }
+  ],
+  "crs": "EPSG:5186",
+  "bounds": [
+    190878,
+    406630,
+    192978,
+    408730
+  ],
+  "pixels": [
+    2048,
+    2048
+  ],
+  "bytes": 26572,
+  "ink_pixels": 558193
+}

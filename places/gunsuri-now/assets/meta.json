@@ -33,7 +33,7 @@
   "morphGrid": 512,
   "previewGrid": 96,
   "homeMaxElev": 1.005,
-  "sourceVersion": "10.3-10cm",
+  "sourceVersion": "재구축 11.0",
   "sourceResolutionM": 0.1,
-  "sourceFile": "H:\\군수리사지\\ground_vertical_corrected_gcp_affine_dem.tif"
+  "sourceFile": "ground_vertical_corrected_gcp_affine_dem.tif"
 }

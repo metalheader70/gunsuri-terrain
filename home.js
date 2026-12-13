@@ -1,5 +1,5 @@
 /**
- * Paper Terrain — Scalable 3D Museum Home Gallery (scales cleanly to 100+ places).
+ * Paper Terrain · Scalable 3D Museum Home Gallery (scales cleanly to 100+ places).
  * Features:
  *   - Unbroken solid matte G3 Dove Grey studio floor where sculpted 3D landscapes emerge directly through the plane
  *   - Lightweight 512px preview_map.webp + 64x64 preview_dem.png streaming + persistent in-memory cache
@@ -90,7 +90,7 @@ export async function mountHomeGallery({
   floor.receiveShadow = true;
   scene.add(floor);
 
-  // Hushed museum lighting — exact same normalized sun vector as explorer.html (-13.5, 7.6, 5.2)
+  // Hushed museum lighting · exact same normalized sun vector as explorer.html (-13.5, 7.6, 5.2)
   const BASE_SUN = 1.72, BASE_FILL = 0.60, BASE_AMB = 0.24;
   const sunTarget = new THREE.Object3D();
   scene.add(sunTarget);
@@ -239,7 +239,7 @@ export async function mountHomeGallery({
     slabGroup.position.set(0, isReturnTarget ? 0 : -dropY, 0);
     tileGroup.add(slabGroup);
 
-    const sign = createMuseumCard(p.title || p.id);
+    const sign = createMuseumCard((p.title || p.id) + '  ·  재구축 11.0');
     sign.group.position.set(0, 0, viewMode === 'grid' ? SLAB_SIZE * 0.5 + 1.48 : SLAB_SIZE * 0.5 + 1.05);
     sign.group.scale.setScalar(viewMode === 'grid' ? 1.46 : 1.0);
     if (isReturnTarget) sign.textMat.opacity = 1.0;

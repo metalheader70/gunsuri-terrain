@@ -1,5 +1,5 @@
 /**
- * Paper Terrain — Deterministic Offline In-Browser MP4 Renderer (WebCodecs + OfflineAudioContext + mp4-muxer).
+ * Paper Terrain · Deterministic Offline In-Browser MP4 Renderer (WebCodecs + OfflineAudioContext + mp4-muxer).
  * Produces frame-exact 30.000 fps H.264 MP4 + 48 kHz stereo AAC audio entirely inside the browser
  * with zero dropped frames, zero MediaRecorder jitter, and zero server dependencies.
  */
@@ -113,7 +113,7 @@ export async function renderBrowserMp4({
   const minY = (firstEvYr !== null) ? Math.min(firstMapYr, firstEvYr) : firstMapYr;
   const maxY = mapEntries.length ? mapEntries[mapEntries.length - 1].yr : 2026;
 
-  // Anchor points: [t, year] — monotonic in both t and year, with hold segments during each caption!
+  // Anchor points: [t, year] · monotonic in both t and year, with hold segments during each caption!
   const rawAnchors = [{ t: 0, yr: minY, hold: false }];
   for (const ev of evList) {
     const ey = parseYr(ev.year);

@@ -1,5 +1,5 @@
 /**
- * Paper Terrain — Top-Right Video Production Console & 3D Flight-Path Visualizer
+ * Paper Terrain · Top-Right Video Production Console & 3D Flight-Path Visualizer
  * (loaded in-place ONLY when Studio is toggled ON via local studio.mjs).
  * Shares the unified bottom #horizonDock, C-infinity flight engine (flight.js),
  * and universal 1x pacing controls with Explore.

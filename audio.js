@@ -1,5 +1,5 @@
 /**
- * Paper Terrain — Zero-Dependency Live Web Audio Engine (mirrors generate_audio.py 1:1).
+ * Paper Terrain · Zero-Dependency Live Web Audio Engine (mirrors generate_audio.py 1:1).
  * - Uses identical SHA-256(lat, lon) -> (key signature, 4-chord diatonic progression, pentatonic chime scale).
  * - Explore Mode: NO background drone music; plays only the warm wooden/kalimba onset chime +
  *   per-word caption shimmer when clicking/stepping places or auto-touring.

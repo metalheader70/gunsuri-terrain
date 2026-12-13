@@ -25,15 +25,15 @@
   ],
   "elevMinM": 0.0,
   "elevMaxM": 48.0,
-  "actualMinM": 0.279,
-  "actualMaxM": 43.862,
+  "actualMinM": 2.401,
+  "actualMaxM": 43.833,
   "validPct": 88.94,
   "hasMask": true,
   "hasDetailNormal": true,
   "morphGrid": 512,
   "previewGrid": 96,
   "homeMaxElev": 1.005,
-  "sourceVersion": "10.3-10cm",
+  "sourceVersion": "재구축 11.0",
   "sourceResolutionM": 0.1,
-  "sourceFile": "H:\\GUNGUN\\작업\\06_표고\\재구축10_3_20261207\\B마지막면_전체영역\\B_last_10cm.tif"
+  "sourceFile": "B_last_10cm.tif"
 }

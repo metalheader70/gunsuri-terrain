@@ -2,50 +2,21 @@
  * Archaeological Analysis Toolkit for Buyeo Gunsuri-saji 3D Paleotopography Viewer:
  *  1. Dynamic ΔZ & Confidence Cartographic Legend
  *  2. Live Cursor 4-Stage Elevation Probe (EPSG:5186 + A / B-1 / B-2 / Now)
- *  3. Paleo-Water Level Plane Simulator (EL 3.5~10.0 m, clipped to stepped study mask)
+ *  3. Paleo-Water Level Uncertainty (EL 3.5~10.0 m, clipped to stepped study mask)
  *  4. Real-Time 4-Stage Stratigraphic Cross-Section Slicer (3D cut line + 2D SVG profile)
  *  5. Historical Map Blend Opacity & Observation Confidence Overlay Controls
  */
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
+const deltaKey = (title, colors, ranges) => ({
+  title, items: colors.split(' ').map((color,i) => ({ color:'#'+color, label:ranges[i]+' m' })),
+});
 const DELTA_LEGENDS = {
-  a: {
-    title: 'A · 백제 직전 자연면 저습지',
-    items: [
-      { color: '#588996', label: 'EL < 4.5 m (구하도·깊은 습지)' },
-      { color: '#8BB3B7', label: 'EL 4.5 ~ 6.0 m (범람원 저지)' },
-      { color: '#C6D4CD', label: 'EL 6.0 ~ 7.5 m (완경사 배후)' },
-      { color: '#EAE5DA', label: 'EL > 7.5 m (자연 미고지·구릉)' },
-    ],
-  },
-  b1: {
-    title: 'B-1 · 최초 성토 두께 (B1 − A)',
-    items: [
-      { color: '#F0E6CC', label: '+0.1 ~ +0.3 m (미세 정지)' },
-      { color: '#DFB66E', label: '+0.3 ~ +0.8 m (중규모 성토)' },
-      { color: '#C87B3A', label: '+0.8 ~ +1.5 m (두꺼운 대지)' },
-      { color: '#9E4B26', label: '> +1.5 m (핵심 고성토)' },
-    ],
-  },
-  b2: {
-    title: 'B-2 · 추가 성토 두께 (B2 − B1)',
-    items: [
-      { color: '#EFE1CF', label: '배경: B-1 기성토 구역' },
-      { color: '#E39A6C', label: '+0.1 ~ +0.5 m (2차 보강)' },
-      { color: '#C65239', label: '+0.5 ~ +1.2 m (집중 확장)' },
-      { color: '#852B36', label: '> +1.2 m (대규모 후기 성토)' },
-    ],
-  },
-  now: {
-    title: '현재 · 근현대 매립·절토 (현재 − B2)',
-    items: [
-      { color: '#5E9894', label: '< −0.3 m (근현대 절토·굴착)' },
-      { color: '#C6D0DA', label: '+0.3 ~ +1.5 m (얕은 복토)' },
-      { color: '#7892B0', label: '+1.5 ~ +3.5 m (도로·택지 성토)' },
-      { color: '#394D6B', label: '> +3.5 m (제방·고성토 매립)' },
-    ],
-  },
+  a: deltaKey('A · 저지 표고', '5C8993 8BB0B3 C8D8D2 EFECE4', ['≤2','3.6','5.2','≥6.5']),
+  b1: deltaKey('B1 − A · 국소 상대 성토 경향', 'EDE1C4 E2BC79 D68E4E C16036 993B24 6B1F16', ['0.15~0.30','0.30~0.50','0.50~0.80','0.80~1.20','1.20~2.00','≥2.00']),
+  b2: deltaKey('B2 − B1 · 국소 상대 성토 경향', 'E8C0AE DA8465 C44D34 9E2A2B 731D34 461128', ['0.15~0.30','0.30~0.60','0.60~1.00','1.00~1.80','1.80~3.00','≥3.00']),
+  now: deltaKey('현재 − B2 · 근현대 표고차', '3E7A84 DCE1E8 B3C0D4 8195B8 576B96 3E4A75 272B4D', ['≤−0.25','0.5~1','1~2','2~3','3~4.5','4.5~6.5','≥6.5']),
 };
 
 export function mountAnalysisTools(ctx) {
@@ -53,7 +24,7 @@ export function mountAnalysisTools(ctx) {
     THREE, scene, camera, viewportEl, slabMesh, maskVert, GRID, HALF_KM,
     SLAB_SIZE, KM_TO_WORLD, CENTER_E, CENTER_N, demByStage, elevMToWorldY,
     elevAtKm, getActiveStage, getReliefMix, getCurEra, getIsHistoricalEra,
-    xfadeUniforms, confTex, confStats, majorSites, signal,
+    xfadeUniforms, confTex, confStats, diagStats, v4Stats, validLand, majorSites, signal,
   } = ctx;
 
   const analysisBtn = document.getElementById('analysisBtn');
@@ -74,7 +45,7 @@ export function mountAnalysisTools(ctx) {
     sliceAxis: 'ew', // 'ew' (constant N / zKm) or 'ns' (constant E / xKm)
     slicePosKm: -0.21, // N ~ 407,890 (right across 군수리사지 · 궁남지 · 화지산!)
     histOpacity: 1.0,
-    confOn: false,
+    confOn: false, diagOn: false, v4On: false,
     hidden: false,
   };
 
@@ -94,6 +65,7 @@ export function mountAnalysisTools(ctx) {
         return null;
       }
     }
+    if (!validLand[(Math.round(fj)*GRID + Math.round(fi))*4]) return null;
     const tx = fi - i0, tz = fj - j0;
     const v00 = arr[j0 * GRID + i0], v10 = arr[j0 * GRID + i1];
     const v01 = arr[j1 * GRID + i0], v11 = arr[j1 * GRID + i1];
@@ -102,58 +74,56 @@ export function mountAnalysisTools(ctx) {
     return top + (bot - top) * tz;
   }
 
-  // --- 1. 3D Cutout-Clipped Paleo-Water Plane ---
-  const waterGeo = new THREE.PlaneGeometry(SLAB_SIZE, SLAB_SIZE, GRID - 1, GRID - 1);
-  waterGeo.rotateX(-Math.PI / 2);
-  if (maskVert) {
-    const N = GRID - 1;
-    const kept = [];
-    for (let j = 0; j < N; j++) {
-      for (let i = 0; i < N; i++) {
-        const tl = j * GRID + i, tr = tl + 1, bl = (j + 1) * GRID + i, br = bl + 1;
-        if (maskVert[tl] && maskVert[tr] && maskVert[bl] && maskVert[br]) {
-          kept.push(tl, bl, tr, bl, br, tr);
-        }
-      }
-    }
-    waterGeo.setIndex(kept);
-  }
-  const waterMat = new THREE.MeshStandardMaterial({
-    color: 0x356D82,
-    roughness: 0.24,
-    metalness: 0.08,
-    transparent: true,
-    opacity: 0.54,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  const waterMesh = new THREE.Mesh(waterGeo, waterMat);
-  waterMesh.visible = false;
-  waterMesh.renderOrder = 2;
-  scene.add(waterMesh);
-  disposables.push(waterGeo, waterMat);
-
-  function computeFloodPct(stageKey, waterM) {
-    const arr = demByStage[stageKey];
-    if (!arr) return 0;
-    let valid = 0, wet = 0;
-    for (let k = 0; k < arr.length; k += 2) {
-      if (maskVert && !maskVert[k]) continue;
-      valid++;
-      if (arr[k] <= waterM) wet++;
-    }
-    return valid ? (wet / valid) * 100 : 0;
-  }
-
+  // Use stage-specific 1-sigma values (11.0 group-RMS for A/B-1/B-2; vertical tolerance for modern LiDAR).
+  const STAGE_SIGMA = { a: 1.18, b1: 1.97, b2: 1.51, now: 0.15 };
+  const STAGE_LABEL = { a: 'A', b1: 'B-1', b2: 'B-2', now: '현재' };
+  const bands = [
+    ['1σ 아래 (침수 우세)', s => `z < H − ${s}`, '#185786'],
+    ['±1σ 전이대', s => `|z − H| ≤ ${s}`, '#e6a13f'],
+    ['1σ 위 (건조 우세)', s => `z > H + ${s}`, '#9db58a'],
+  ];
+  const rgba = bands.map(([, ,color]) => [...color.slice(1).match(/../g).map(v => parseInt(v,16)), 200]);
+  const floodReadout = () => analysisPanel.querySelector('#waterFloodPct');
+  let lastWater = '';
   function syncWaterPlane() {
-    waterMesh.visible = Boolean(state.waterOn && !state.hidden);
-    if (!waterMesh.visible) return;
-    waterMesh.position.y = elevMToWorldY(state.waterElevM, getReliefMix()) + 0.008;
-    const pctEl = analysisPanel.querySelector('#waterFloodPct');
-    if (pctEl) {
-      const pct = computeFloodPct(getActiveStage(), state.waterElevM);
-      pctEl.textContent = `침수 ${pct.toFixed(1)}%`;
+    const show = state.waterOn && !state.hidden;
+    xfadeUniforms.uFloodOn.value = show;
+    if (!show) {
+      if (!lastWater) return;
+      floodReadout().textContent = '';
+      lastWater = '';
+      syncLegend();
+      return;
     }
+    const stage = getActiveStage(), h = state.waterElevM;
+    const sigma = STAGE_SIGMA[stage] ?? confStats.sigma_m;
+    const key = stage + '/' + h + '/' + sigma;
+    if (lastWater === key) return;
+    lastWater = key;
+    const arr = demByStage[stage], counts = [0,0,0];
+    const tex = xfadeUniforms.uFloodTex.value;
+    for (let k = 0; k < arr.length; k++) {
+      const z = arr[k];
+      if (!validLand[k*4] || (maskVert && !maskVert[k]) || !Number.isFinite(z)) {
+        const ix = k % GRID, iy = (k - ix) / GRID;
+        const hatch = ((ix + iy) % 6) < 2;
+        tex.image.data.set(hatch ? [88,108,124,218] : [164,180,192,135], k*4);
+        continue;
+      }
+      const band = z < h-sigma ? 0 : z > h+sigma ? 2 : 1;
+      counts[band]++;
+      tex.image.data.set(rgba[band],k*4);
+    }
+    tex.needsUpdate = true;
+    const total = counts.reduce((a,b) => a+b);
+    const pct = counts.map(n => n*100/total);
+    const sStr = sigma.toFixed(2);
+    const el = floodReadout();
+    el.dataset.stats = JSON.stringify({ stage, h, sigma, total, counts, pct });
+    el.innerHTML = bands.map(([name, ruleFn, color],i) =>
+      `<div class="leg-row"><i class="leg-sw" style="background:${color}"></i>${name} · ${ruleFn(sStr).replace('<','&lt;')}<b>${pct[i].toFixed(2)}%</b></div>`
+    ).join('');
+    syncLegend();
   }
 
   // --- 2. 3D Stratigraphic Slice Line + 2D SVG Cross-Section ---
@@ -326,9 +296,10 @@ export function mountAnalysisTools(ctx) {
 
     let waterSvg = '';
     if (state.waterOn) {
+      const stageSigma = STAGE_SIGMA[getActiveStage()] ?? confStats.sigma_m;
       const wy = yOf(state.waterElevM).toFixed(1);
-      waterSvg = `<line x1="${padL}" y1="${wy}" x2="${W - padR}" y2="${wy}" stroke="#6BB2C8" stroke-width="1.3" stroke-dasharray="4 3"/>
-        <text x="${W - padR - 2}" y="${Number(wy) - 4}" text-anchor="end" fill="#8CD0E5" font-size="9" font-family="GSM,monospace">수위 EL ${state.waterElevM.toFixed(1)}m</text>`;
+      waterSvg = `<rect x="${padL}" y="${yOf(state.waterElevM+stageSigma)}" width="${pw}" height="${yOf(state.waterElevM-stageSigma)-yOf(state.waterElevM+stageSigma)}" fill="#e6a13f" opacity=".22"/><line x1="${padL}" y1="${wy}" x2="${W - padR}" y2="${wy}" stroke="#6BB2C8" stroke-width="1.3" stroke-dasharray="4 3"/>
+        <text x="${W - padR - 2}" y="${Number(wy) - 4}" text-anchor="end" fill="#8CD0E5" font-size="9" font-family="GSM,monospace">수위 EL ${state.waterElevM.toFixed(1)}m (±${stageSigma.toFixed(2)}m)</text>`;
     }
 
     const active = getActiveStage();
@@ -391,31 +362,37 @@ export function mountAnalysisTools(ctx) {
       deltaLegendEl.classList.remove('open');
       return;
     }
-    const showDelta = getCurEra() === 'ΔZ';
-    const showConf = state.confOn && Boolean(confTex);
-    if (!showDelta && !showConf) {
-      deltaLegendEl.classList.remove('open');
-      return;
-    }
     let html = '';
-    if (showDelta) {
-      const cfg = DELTA_LEGENDS[getActiveStage()] || DELTA_LEGENDS.b1;
-      html += `<div class="leg-sec"><div class="leg-title">${cfg.title}</div>` +
-        cfg.items.map(it => `<div class="leg-row"><span class="leg-sw" style="background:${it.color};"></span><span>${it.label}</span></div>`).join('') +
-        `</div>`;
+    const section = (title,items,note='') => {
+      html += `<div class="leg-sec"><div class="leg-title">${title}</div>` +
+        items.map(({color,label}) => `<div class="leg-row"><i class="leg-sw" style="background:${color}"></i>${label}</div>`).join('') +
+        (note ? `<div class="an-note">${note}</div>` : '') + '</div>';
+    };
+    if (state.waterOn) {
+      const st = getActiveStage();
+      const sVal = (STAGE_SIGMA[st] ?? confStats.sigma_m).toFixed(2);
+      const stLbl = STAGE_LABEL[st] || st;
+      section(`EL ${state.waterElevM.toFixed(1)} m · ±1σ (${stLbl} ${sVal} m)`,
+        [
+          ...bands.map(([name,,color])=>({color,label:name})),
+          {color:'repeating-linear-gradient(135deg,#586c7c 0 2px,#a4b4c0 2px 5px)',label:'③ 하상 등 계산 제외 (빗금)'},
+        ],
+        '±1σ 밖 구간 표시 · 저지 배수 방향 결정 불가');
     }
-    if (showConf) {
-      const tiers = confStats?.tiers || [
-        { label: '1등급 · 직접 실측 인접', color: '#2C9260', pct: 3.7 },
-        { label: '2등급 · 근거리 보간', color: '#C2923E', pct: 26.0 },
-        { label: '3등급 · 원거리 외삽', color: '#566270', pct: 70.3 },
-      ];
-      html += `<div class="leg-sec ${showDelta ? 'leg-div' : ''}"><div class="leg-title">관측 신뢰도 (v10.3)</div>` +
-        tiers.map(t => `<div class="leg-row"><span class="leg-sw" style="background:${t.color};"></span><span>${t.label} (${Number(t.pct).toFixed(1)}%)</span></div>`).join('') +
-        `</div>`;
+    if (!state.waterOn && !state.confOn && (getCurEra()==='ΔZ' || (getCurEra()==='고지형' && getActiveStage()!=='now'))) {
+      section('③ 1947 하상·모래톱',[{color:'#abbcc4',label:'빗금 · 고대 육상면 비복원'}]);
+    }
+    if (state.v4On) section('백제 유구선 (v4)',[{color:'#592017',label:`기본 표시 ${v4Stats.visible.toLocaleString()}선`}]);
+    if (state.diagOn) section('11.0 진단·위험 마스크',diagStats.legend);
+    if (state.confOn) section('11.0 통합 근거·신뢰도', confStats.tiers.map(t => ({
+      color:t.color,label:`${t.id} · ${t.label} (${t.pct.toFixed(1)}%)`
+    })), '11·12등급 · 대리 A 격리 공백');
+    if (getCurEra() === 'ΔZ') {
+      const {title,items} = DELTA_LEGENDS[getActiveStage()];
+      section(title,items,getActiveStage()==='b1'?'T_fill 절대 체적 해석 금지':'');
     }
     deltaLegendEl.innerHTML = html;
-    deltaLegendEl.classList.add('open');
+    deltaLegendEl.classList.toggle('open',Boolean(html));
   }
 
   // --- 4. Shader Uniforms Sync (Historical Opacity + Confidence Overlay) ---
@@ -423,6 +400,8 @@ export function mountAnalysisTools(ctx) {
     const isHist = getIsHistoricalEra();
     xfadeUniforms.uHistOpacity.value = isHist ? state.histOpacity : 1.0;
     xfadeUniforms.uConfOpacity.value = (state.confOn && confTex && !state.hidden) ? 0.90 : 0.0;
+    xfadeUniforms.uDiagOn.value = state.diagOn && !state.hidden;
+    xfadeUniforms.uV4On.value = state.v4On && !state.hidden;
     const histHint = analysisPanel.querySelector('#histBlendHint');
     if (histHint) {
       histHint.textContent = isHist
@@ -458,7 +437,8 @@ export function mountAnalysisTools(ctx) {
     const zKm = pt.z / KM_TO_WORLD;
     const zA = sampleStageElevM('a', xKm, zKm);
     if (zA === null) {
-      probeEl.classList.remove('show');
+      probeEl.textContent = '③ 하상 또는 경계 밖 · 표고 판독 제외';
+      probeEl.classList.add('show');
       return;
     }
     const zB1 = sampleStageElevM('b1', xKm, zKm);
@@ -470,41 +450,47 @@ export function mountAnalysisTools(ctx) {
     probeEl.innerHTML = `
       <span class="pr-coord">E ${E.toLocaleString()} · N ${N.toLocaleString()}</span>
       <span class="pr-sep">|</span>
-      <span class="pr-v ${st === 'a' ? 'act' : ''}">A ${zA.toFixed(2)}</span>
-      <span class="pr-v ${st === 'b1' ? 'act' : ''}">B-1 ${zB1.toFixed(2)}</span>
-      <span class="pr-v ${st === 'b2' ? 'act' : ''}">B-2 ${zB2.toFixed(2)}</span>
-      <span class="pr-v ${st === 'now' ? 'act' : ''}">현재 ${zNow.toFixed(2)}m</span>
+      <span class="pr-v ${st === 'a' ? 'act' : ''}" data-stage="a">A ${zA.toFixed(2)}</span>
+      <span class="pr-v ${st === 'b1' ? 'act' : ''}" data-stage="b1">B-1 ${zB1.toFixed(2)}</span>
+      <span class="pr-v ${st === 'b2' ? 'act' : ''}" data-stage="b2">B-2 ${zB2.toFixed(2)}</span>
+      <span class="pr-v ${st === 'now' ? 'act' : ''}" data-stage="now">현재 ${zNow.toFixed(2)}m</span>
     `;
     probeEl.classList.add('show');
   };
+  function syncProbeStage() {
+    if (!probeEl) return;
+    const st = getActiveStage();
+    probeEl.querySelectorAll('.pr-v[data-stage]').forEach(el => {
+      el.classList.toggle('act', el.dataset.stage === st);
+    });
+  }
   const onPointerLeave = () => { probeEl?.classList.remove('show'); };
   viewportEl.addEventListener('pointermove', onPointerMove, { signal });
   viewportEl.addEventListener('pointerleave', onPointerLeave, { signal });
 
   // --- 6. Build Analysis Drawer UI ---
-  const tiers = confStats?.tiers || [
-    { id: 1, pct: 3.7 }, { id: 2, pct: 26.0 }, { id: 3, pct: 70.3 },
-  ];
   analysisPanel.innerHTML = `
     <div class="an-hdr">
-      <span>고지형 분석 도구</span>
+      <span>재구축 11.0 · 분석</span>
       <button id="anCloseBtn" class="icon-btn" style="width:22px;height:22px;font-size:15px;" title="닫기">×</button>
     </div>
 
     <div class="an-block">
       <label class="set-row">
-        <span>고수위(수면) 평면<span class="set-sub" id="waterFloodPct">EL 7.5 m · 침수 면적 계산</span></span>
+        <span>고수위 · ±1σ<span class="set-sub">면별 1σ 적용 (A 1.18 · B-1 1.97 · B-2 1.51 · 현재 0.15 m) · ③ 하상 제외</span></span>
         <input id="optWaterOn" type="checkbox" class="sw" />
       </label>
       <div class="an-slider-row">
         <span class="an-val" id="waterVal">EL 7.5 m</span>
         <input id="waterRng" class="pace-rng" type="range" min="3.5" max="10.0" step="0.1" value="7.5" />
       </div>
+      <div id="waterFloodPct" aria-live="polite"></div>
       <div class="an-presets">
-        <button class="an-chip" data-wl="5.5">평수위 5.5m</button>
-        <button class="an-chip" data-wl="7.5">홍수위 7.5m</button>
-        <button class="an-chip" data-wl="8.5">극한 8.5m</button>
+        <button class="an-chip" data-wl="5.5">5.5 m</button>
+        <button class="an-chip" data-wl="7.5">7.5 m</button>
+        <button class="an-chip" data-wl="8.5">8.5 m</button>
       </div>
+      <div class="an-note">저지 고개 차(0.06~0.48 m) &lt; 수직 오차(1σ 1.18 m). 수문·배수 방향 결정 불가. 침수 면적은 ±1σ 범위로만 해석하세요.</div>
     </div>
 
     <div class="an-block">
@@ -533,9 +519,17 @@ export function mountAnalysisTools(ctx) {
 
     <div class="an-block" style="border-bottom:0;padding-bottom:0;">
       <label class="set-row">
-        <span>관측 신뢰도 · 보간 구역<span class="set-sub">1등급 ${Number(tiers[0]?.pct || 3.7).toFixed(1)}% · 2등급 ${Number(tiers[1]?.pct || 26.0).toFixed(1)}% · 3등급 ${Number(tiers[2]?.pct || 70.3).toFixed(1)}%</span></span>
+        <span>백제 유구선 (v4)</span><input id="optV4On" type="checkbox" class="sw" />
+      </label>
+      <label class="set-row">
+        <span>11.0 통합 근거·신뢰도 (1~12등급)</span>
         <input id="optConfOn" type="checkbox" class="sw" />
       </label>
+      <label class="set-row">
+        <span>11.0 진단·위험 마스크<span class="set-sub">D9 원통 28개 · D6 단차 137쌍 · R108/R123</span></span>
+        <input id="optDiagOn" type="checkbox" class="sw" />
+      </label>
+      <div class="an-note">T_fill 절대 체적 해석 금지. 발굴지 주변의 국소 상대 성토 경향만 참고하세요. D9 원통 28개는 계산상 돌기입니다. ③ 하상은 미복원 임시값입니다.</div>
     </div>
   `;
 
@@ -623,13 +617,14 @@ export function mountAnalysisTools(ctx) {
     syncShaderControls();
   };
 
-  // Confidence overlay events
-  const optConfOn = analysisPanel.querySelector('#optConfOn');
-  optConfOn.onchange = () => {
-    state.confOn = optConfOn.checked;
-    syncShaderControls();
-    syncLegend();
-  };
+  for (const [id,key] of [['optConfOn','confOn'],['optDiagOn','diagOn'],['optV4On','v4On']]) {
+    const input = analysisPanel.querySelector('#'+id);
+    input.onchange = () => {
+      state[key] = input.checked;
+      syncShaderControls();
+      syncLegend();
+    };
+  }
 
   syncShaderControls();
   syncLegend();
@@ -642,6 +637,7 @@ export function mountAnalysisTools(ctx) {
     syncStage() {
       syncWaterPlane();
       syncLegend();
+      syncProbeStage();
       if (state.sliceOn) syncSlice();
     },
     syncEra() {
@@ -671,7 +667,7 @@ export function mountAnalysisTools(ctx) {
     },
     cleanup() {
       clearSliceLines();
-      scene.remove(waterMesh);
+
       scene.remove(sliceLineGroup);
       for (const d of disposables) { try { d.dispose(); } catch {} }
       analysisPanel.classList.remove('open');
