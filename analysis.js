@@ -380,9 +380,6 @@ export function mountAnalysisTools(ctx) {
         ],
         '11.0 정본 기준 · 저지 배수 방향 결정 불가');
     }
-    if (!state.waterOn && !state.confOn && (getCurEra()==='ΔZ' || (getCurEra()==='고지형' && getActiveStage()!=='now'))) {
-      section('③ 1947 하상·모래톱',[{color:'#abbcc4',label:'빗금 · 고대 육상면 비복원'}]);
-    }
     if (state.v4On) section('백제 유구선 (v4)',[{color:'#592017',label:`기본 표시 ${v4Stats.visible.toLocaleString()}선`}]);
     if (state.diagOn) section('11.0 진단·위험 마스크',diagStats.legend);
     if (state.confOn) section('11.0 통합 근거·신뢰도', confStats.tiers.map(t => ({
