@@ -315,7 +315,7 @@ export function mountAnalysisTools(ctx) {
           <span class="sl-item ${active === 'a' ? 'act' : ''}"><i style="background:#9EA8A4;"></i>A 자연면</span>
           <span class="sl-item ${active === 'b1' ? 'act' : ''}"><i style="background:#DFB66E;"></i>B-1 최초</span>
           <span class="sl-item ${active === 'b2' ? 'act' : ''}"><i style="background:#D95F3B;"></i>B-2 정본</span>
-          <span class="sl-item ${active === 'now' ? 'act' : ''}"><i style="background:#7FA0C4;"></i>현재 LiDAR</span>
+          <span class="sl-item ${active === 'now' ? 'act' : ''}"><i style="background:#7FA0C4;"></i>현재 자연화</span>
         </div>
         <button id="sliceCloseBtn" class="icon-btn slice-close" title="단면 닫기">×</button>
       </div>

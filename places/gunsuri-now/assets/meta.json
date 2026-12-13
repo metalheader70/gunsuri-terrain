@@ -35,5 +35,5 @@
   "homeMaxElev": 1.005,
   "sourceVersion": "재구축 11.0",
   "sourceResolutionM": 0.1,
-  "sourceFile": "ground_vertical_corrected_gcp_affine_dem.tif"
+  "sourceFile": "current_terrain_naturalized_010cm.tif"
 }
