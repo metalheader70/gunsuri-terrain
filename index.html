@@ -337,7 +337,7 @@
       <button class="stage-btn" data-stage="a">A · 자연면</button>
       <button class="stage-btn" data-stage="b1">B-1 · 최초면</button>
       <button class="stage-btn" data-stage="b2">B-2 · 최후면</button>
-      <button class="stage-btn" data-stage="now">현재 · 자연화 지표</button>
+      <button class="stage-btn" data-stage="now">현재 · 현 지표</button>
       <div id="b2Switch" role="group" aria-label="B-2 표시" hidden>
         <span>표시</span>
         <button id="b2RawBtn" data-b2-view="raw" aria-pressed="true">연속면 (검토용)</button>
@@ -402,7 +402,7 @@
         </button>
         <div id="aboutPop" class="glass about-pop">
           <p><strong>부여 군수리사지 고지형 재구축 11.0 (10 cm DEM)</strong> (EPSG:5186, 1·2·3차 연구영역 3.92 km²).</p>
-          <p>A(백제 직전 자연면), B-1(최초 사용면), B-2(최후 사용면), 현재(수치지형도 인공물 제거 자연화 현 지표) 및 1910·1915·1934·1947 근대지형도, 1947·1966·1994 정사영상 중첩.</p>
+          <p>A(백제 직전 자연면), B-1(최초 사용면), B-2(최후 사용면), 현재(현 지표 LiDAR) 및 1910·1915·1934·1947 근대지형도, 1947·1966·1994 정사영상 중첩.</p>
           <p>3D 뷰어 기반: <a href="https://github.com/alexanderchen/paper-terrain" target="_blank" rel="noopener">alexanderchen/paper-terrain</a> (MIT).</p>
           <div class="about-keys">
             <div class="about-key-row"><span>단계/이동</span><span><span class="kbd">←</span> <span class="kbd">→</span></span></div>
@@ -1445,7 +1445,7 @@ async function init() {
       a: '군수리사지 A · 백제 직전 자연면',
       b1: '군수리사지 B-1 · 백제 최초 사용면',
       b2: '군수리사지 B-2 · 백제 최후 사용면',
-      now: '군수리사지 현재 · 자연화 현 지표',
+      now: '군수리사지 현재 · 현 지표 LiDAR',
     };
     if (stageTitles[nextKey] && nextKey !== 'b2') {
       document.getElementById('placeTitle').textContent = stageTitles[nextKey] + ' · 재구축 11.0';
@@ -1575,7 +1575,7 @@ async function init() {
       { key: 'a', label: 'A · 백제 직전 자연면', val: srcElev?.a, dz: '기준면' },
       { key: 'b1', label: 'B-1 · 백제 최초면', val: srcElev?.b1, dz: fmtDz(d1), pos: d1 > 0.05 },
       { key: 'b2', label: 'B-2 · 백제 최후면', val: srcElev?.b2, dz: fmtDz(d2), pos: d2 > 0.05 },
-      { key: 'now', label: '현재 · 자연화 지표', val: srcElev?.now, dz: fmtDz(d3), pos: d3 > 0.05 },
+      { key: 'now', label: '현재 · 현 지표 LiDAR', val: srcElev?.now, dz: fmtDz(d3), pos: d3 > 0.05 },
     ];
     const basisNote = siteCardMetricMode === 'anchor'
       ? `중심 지점 표고 (구역 평균 A ${Number(site.elev?.a).toFixed(2)} m)`
