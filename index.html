@@ -346,7 +346,7 @@
       <span id="scaleBadge" hidden>1:1 실척</span>
     </div>
     <div id="phaseNotice" class="glass" hidden>
-      <span>정본 = 연속면 + 하한 지지 (충족률: 정본 91.78% / 연속면 63.90%)</span>
+      <span>정본 = 연속면 + 하한 지지·절토 보정(상한 적용) (충족률: 정본 91.78% / 연속면 63.90%)</span>
       <strong> · 계측 및 해석은 11.0 정본 기준</strong>
     </div>
 
@@ -492,7 +492,8 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const smoothstep = (e0, e1, x) => { const d = e1 - e0; const t = clamp01(Math.abs(d) < 1e-9 ? (x >= e0 ? 1 : 0) : (x - e0) / d); return t * t * (3 - 2 * t); };
 const easeInOut = t => { const u = clamp01(t); return u < 0.5 ? 4*u*u*u : 1 - Math.pow(-2*u + 2, 3) / 2; };
 const loadImage = url => new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = rej; i.src = url; });
-const parseYearNum = s => { const m = String(s || '').match(/\d{4}/); return m ? parseInt(m[0], 10) : 1600; };
+const parseYearNum = s => { const m = String(s || '').match(/\d{3,4}/); return m ? parseInt(m[0], 10) : 1600; };
+const escHtml = s => String(s ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 
 async function discoverPlaces() {
   const urlParams = new URLSearchParams(window.location.search);
@@ -530,6 +531,9 @@ async function init() {
   try { await document.fonts.load('500 36px GS'); } catch {}
   try { await document.fonts.load('500 12px GSM'); } catch {}
   const { isLocalServer, placesList, defaultId, editMode, thumbMode, initialPlaceId } = await discoverPlaces();
+  let pendingEditMode = editMode;
+  const validPlaceIds = new Set(placesList.map(p => p.id));
+  const resolveValidPlaceId = pid => (pid && (!validPlaceIds.size || validPlaceIds.has(pid))) ? pid : (defaultId || placesList[0]?.id || '');
 
   const viewportEl = document.getElementById('viewport');
   const canvas = document.getElementById('glCanvas');
@@ -537,9 +541,14 @@ async function init() {
   // Shared single WebGLRenderer across Home Gallery <-> Place Explorer for zero-flash SPA handoffs!
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-  renderer.setSize(viewportEl.clientWidth, viewportEl.clientHeight, false);
+  renderer.setSize(Math.max(1, viewportEl.clientWidth), Math.max(1, viewportEl.clientHeight), false);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.96;
+  canvas.addEventListener('webglcontextlost', e => {
+    e.preventDefault();
+    const n = document.getElementById('phaseNotice');
+    if (n) { n.textContent = 'WebGL 그래픽 컨텍스트가 일시 중단되었습니다. 페이지를 새로고침해 주세요.'; n.hidden = false; }
+  });
 
   // Wire discrete (?) About Popover once globally
   const aboutBtn = document.getElementById('aboutBtn');
@@ -635,7 +644,7 @@ async function init() {
     for (const p of placesList) {
       const item = document.createElement('button');
       item.className = `city-item ${p.id === activeId ? 'active' : ''}`;
-      item.innerHTML = `<span>${p.title}</span>${p.id === activeId ? '<span class="chk"></span>' : ''}`;
+      item.innerHTML = `<span>${escHtml(p.title)}</span>${p.id === activeId ? '<span class="chk"></span>' : ''}`;
       item.onclick = () => {
         cityMenu.classList.remove('open');
         if (p.id === activeId) return;
@@ -775,33 +784,47 @@ async function init() {
     canvas.style.width = '100%'; canvas.style.height = '100%';
 
     const homeAudio = await createPaperAudio(42.4604, -71.3489);
-    if (seq !== navSeq) return;
+    if (seq !== navSeq) { homeAudio.dispose?.(); return; }
     bindMuteBtn(homeAudio);
 
     const { mountHomeGallery } = await import('./home.js');
-    if (seq !== navSeq) return;
+    if (seq !== navSeq) { homeAudio.dispose?.(); return; }
     if (activeCleanup) { activeCleanup(); activeCleanup = null; }
-    activeCleanup = await mountHomeGallery({
+    const homeCleanup = await mountHomeGallery({
       THREE, renderer, placesList, isLocalServer, viewportEl, canvas, floorTex, paperEdgeTex, paperAudio: homeAudio,
       isReturn, returnPlaceId: lastVisitedPlaceId,
       onEnterPlace: (id, minDelayMs, getHandoffCam) => openPlace(id, true, minDelayMs, getHandoffCam),
     });
+    const wrappedHomeCleanup = () => { try { homeCleanup?.(); } finally { homeAudio.dispose?.(); } };
+    if (seq !== navSeq) { wrappedHomeCleanup(); return; }
+    activeCleanup = wrappedHomeCleanup;
   }
 
   async function openPlace(placeId, pushUrl = false, minDelayMs = 0, getHandoffCam = null) {
+    const safeId = resolveValidPlaceId(placeId);
+    if (!safeId) { await openHome(false); return; }
     const seq = ++navSeq;
-    lastVisitedPlaceId = placeId;
+    lastVisitedPlaceId = safeId;
     const waitDelay = minDelayMs > 0 ? new Promise(r => setTimeout(r, minDelayMs)) : Promise.resolve();
-    const [preloaded] = await Promise.all([preloadPlaceData(placeId), waitDelay]);
-    if (seq !== navSeq) return;
+    let preloaded;
+    try {
+      [preloaded] = await Promise.all([preloadPlaceData(safeId), waitDelay]);
+    } catch (err) {
+      console.error('Failed to load place:', safeId, err);
+      if (seq === navSeq && placesList.length >= 2) await openHome(false);
+      return;
+    }
+    if (seq !== navSeq) { preloaded?.paperAudio?.dispose?.(); return; }
     if (pushUrl) {
       const u = new URL(window.location.href);
-      u.searchParams.set('place', placeId);
-      history.pushState({ view: 'place', placeId }, '', u.pathname + u.search);
+      u.searchParams.set('place', safeId);
+      history.pushState({ view: 'place', placeId: safeId }, '', u.pathname + u.search);
     }
     const handoffCam = getHandoffCam ? getHandoffCam() : null;
     if (activeCleanup) { activeCleanup(); activeCleanup = null; }
-    activeCleanup = await mountPlace(preloaded, handoffCam);
+    const placeCleanup = await mountPlace(preloaded, handoffCam);
+    if (seq !== navSeq) { placeCleanup?.(); return; }
+    activeCleanup = placeCleanup;
   }
 
   async function mountPlace(preloaded, handoffCam = null) {
@@ -1065,13 +1088,25 @@ async function init() {
   };
   let curEra = mapEntries[0]?.label || '2026', prevEra = curEra, eraMix = 1.0;
   const [diagImg, v4Img, eligibility, diagStats, v4Stats, d9Data] = science;
-  const [confTex, diagTex, v4Tex] = [confImg, diagImg, v4Img].map(img => {
+  const placeholderTex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1);
+  placeholderTex.needsUpdate = true;
+  const overlayImgs = { conf: confImg, diag: diagImg, v4: v4Img };
+  const overlayTexCache = { conf: null, diag: null, v4: null };
+  const overlayUniformMap = { conf: 'uConfTex', diag: 'uDiagTex', v4: 'uV4Tex' };
+  const ensureOverlayTex = kind => {
+    if (overlayTexCache[kind]) return overlayTexCache[kind];
+    const img = overlayImgs[kind];
+    if (!img) return null;
     const tex = new THREE.Texture(img);
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 16;
+    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
     tex.needsUpdate = true;
+    overlayTexCache[kind] = tex;
+    xfadeUniforms[overlayUniformMap[kind]].value = tex;
     return tex;
-  });
+  };
   const maskCanvas = document.createElement('canvas');
   maskCanvas.width = maskCanvas.height = GRID;
   const maskCtx = maskCanvas.getContext('2d');
@@ -1087,8 +1122,8 @@ async function init() {
     uMapA: { value: initialMap },
     uMapB: { value: initialMap },
     uBaseTex: { value: initBaseTex },
-    uConfTex: { value: confTex },
-    uDiagTex: { value: diagTex }, uV4Tex: { value: v4Tex }, uFloodTex: { value: floodTex },
+    uConfTex: { value: placeholderTex },
+    uDiagTex: { value: placeholderTex }, uV4Tex: { value: placeholderTex }, uFloodTex: { value: floodTex },
     uDiagOn: { value: false }, uV4On: { value: false }, uFloodOn: { value: false },
     uModA: { value: isModernEra(curEra) ? 1.0 : 0.0 },
     uModB: { value: isModernEra(curEra) ? 1.0 : 0.0 },
@@ -1208,12 +1243,15 @@ async function init() {
     sg.computeVertexNormals();
     return sg;
   }
+  const sceneDisposables = [];
   const skirtGeo = buildSkirtGeo(slabGeo, Y_TABLE);
-  const sideBox = new THREE.Mesh(skirtGeo, new THREE.MeshStandardMaterial({ map: paperEdgeTex, roughness: 0.88 }));
+  const sideMat = new THREE.MeshStandardMaterial({ map: paperEdgeTex, roughness: 0.88 });
+  const sideBox = new THREE.Mesh(skirtGeo, sideMat);
   sideBox.castShadow = true; sideBox.receiveShadow = true;
   scene.add(sideBox);
+  sceneDisposables.push(floor.geometry, floor.material, sideMat);
 
-  function syncTerrainMesh() {
+  function syncTerrainMesh(isFinal = true) {
     const p = slabGeo.attributes.position;
     const u = stageMorphT >= 0.999 ? 1.0 : easeInOut(stageMorphT);
     for (let k = 0; k < GRID * GRID; k++) {
@@ -1222,6 +1260,7 @@ async function init() {
     }
     p.needsUpdate = true;
     slabGeo.computeVertexNormals();
+    if (isFinal) slabGeo.computeBoundingSphere();
     const sp = skirtGeo.attributes.position;
     const su = skirtGeo.attributes.uv;
     for (let q = 0; q < skirtEdgePairs.length; q += 2) {
@@ -1240,7 +1279,7 @@ async function init() {
     }
     if (typeof syncSiteOverlaysTerrain === 'function') syncSiteOverlaysTerrain();
     d9?.syncTerrain();
-    if (analysisTools) analysisTools.syncTerrain();
+    if (isFinal && analysisTools) analysisTools.syncTerrain();
   }
 
   // Discrete engraved grey floor scale bar flat on the lower-right floor beside the tile
@@ -1259,13 +1298,13 @@ async function init() {
     sg.font = '500 21px GSM, monospace'; sg.fillStyle = ink; sg.textAlign = 'left'; sg.textBaseline = 'top';
     sg.fillText(`${kmStr} × ${kmStr} KM`, barX0, barY + 12);
     const scTex = new THREE.CanvasTexture(sc); scTex.colorSpace = THREE.SRGBColorSpace; scTex.anisotropy = 16;
-    const scMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.6, 0.49),
-      new THREE.MeshBasicMaterial({ map: scTex, transparent: true, depthWrite: false })
-    );
+    const scGeo = new THREE.PlaneGeometry(2.6, 0.49);
+    const scMat = new THREE.MeshBasicMaterial({ map: scTex, transparent: true, depthWrite: false });
+    const scMesh = new THREE.Mesh(scGeo, scMat);
     scMesh.rotation.x = -Math.PI / 2;
     scMesh.position.set(SLAB_SIZE * 0.5 + 1.55, Y_TABLE + 0.008, SLAB_SIZE * 0.30);
     scene.add(scMesh);
+    sceneDisposables.push(scTex, scGeo, scMat);
   }
 
   const sun = new THREE.DirectionalLight(0xFFF6E6, 2.20);
@@ -1288,6 +1327,7 @@ async function init() {
   holoStem.position.set(0, holoStemH * 0.5, 0); holoGroup.add(holoStem);
   const pinCore = new THREE.Mesh(new THREE.SphereGeometry(0.010, 20, 20), new THREE.MeshBasicMaterial({ color: 0xFFFFFF, transparent: true, opacity: 1.0 }));
   pinCore.position.set(0, 0.010, 0); holoGroup.add(pinCore);
+  sceneDisposables.push(holoPanel.geometry, holoMat, holoStem.geometry, holoStem.material, pinCore.geometry, pinCore.material);
   const setHoloOpacity = a => {
     holoMat.opacity = a;
     holoStem.material.opacity = 0.88 * a;
@@ -1351,7 +1391,7 @@ async function init() {
     pinLight.position.set(xW, yG + 0.24, zW);
   }
 
-  const camera = new THREE.PerspectiveCamera(33.5, viewportEl.clientWidth / viewportEl.clientHeight, 0.12, 140);
+  const camera = new THREE.PerspectiveCamera(33.5, Math.max(1, viewportEl.clientWidth) / Math.max(1, viewportEl.clientHeight), 0.12, 140);
   const overviewDistance = aspect => clamp(15.5 / aspect,19.5,42);
   const restCam = thumbMode
     ? { lx: 0, lz: 0, ly: 0.04, dist: 24.2, elev: 56, azim: 0 }
@@ -1481,10 +1521,14 @@ async function init() {
     trueScale = value;
     applyLighting(1.0 - 0.62 * dimAlpha);
     if (optRelief) optRelief.disabled = trueScale;
-    if (tgt.dist < 4) tgt.ly = elevAtKm(tgt.lx/KM_TO_WORLD, tgt.lz/KM_TO_WORLD);
+    if (activePlace || selectedSiteId || tgt.dist < 12) {
+      tgt.ly = elevAtKm(tgt.lx/KM_TO_WORLD, tgt.lz/KM_TO_WORLD);
+    }
     scaleBadge.hidden = !trueScale;
     stageMorphPill.dataset.scale = trueScale ? '1:1' : 'emphasis';
-    syncTerrainMesh();
+    syncTerrainMesh(true);
+    if (typeof rebuildPlan === 'function') rebuildPlan();
+    analysisTools?.hideProbe();
     analysisTools?.syncStage();
   }
   if (stageMorphPill) {
@@ -1574,7 +1618,7 @@ async function init() {
     const rows = [
       { key: 'a', label: 'A · 백제 직전 자연면', val: srcElev?.a, dz: '기준면' },
       { key: 'b1', label: 'B-1 · 백제 최초면', val: srcElev?.b1, dz: fmtDz(d1), pos: d1 > 0.05 },
-      { key: 'b2', label: 'B-2 · 백제 최후면', val: srcElev?.b2, dz: fmtDz(d2), pos: d2 > 0.05 },
+      { key: 'b2', label: d2 < -0.05 ? 'B-2 · 백제 최후면 (11.0 절토 구간)' : 'B-2 · 백제 최후면', val: srcElev?.b2, dz: fmtDz(d2), pos: d2 > 0.05 },
       { key: 'now', label: '현재 · 현 지표 LiDAR', val: srcElev?.now, dz: fmtDz(d3), pos: d3 > 0.05 },
     ];
     const basisNote = siteCardMetricMode === 'anchor'
@@ -1584,14 +1628,14 @@ async function init() {
       <div class="site-card-hdr">
         <div class="site-card-title-wrap">
           <div class="site-card-title">
-            <span class="site-card-dot" style="background:${site.color};"></span>
-            <span>${site.name}</span>
+            <span class="site-card-dot" style="background:${escHtml(site.color)};"></span>
+            <span>${escHtml(site.name)}</span>
           </div>
-          <div class="site-card-meta">${site.designation} · ${site.category} · ${Number(site.areaHa).toFixed(2)} ha</div>
+          <div class="site-card-meta">${escHtml(site.designation)} · ${escHtml(site.category)} · ${Number(site.areaHa).toFixed(2)} ha</div>
         </div>
         <button id="siteCardCloseBtn" class="icon-btn site-card-close" title="닫기 (Esc)">×</button>
       </div>
-      <p class="site-card-desc">${site.summary}</p>
+      <p class="site-card-desc">${escHtml(site.summary)}</p>
       ${hasAnchor ? `
         <div class="site-mode-seg">
           <button class="site-mode-btn ${siteCardMetricMode === 'anchor' ? 'active' : ''}" data-mode="anchor">중심 지점</button>
@@ -1600,14 +1644,14 @@ async function init() {
       ` : ''}
       <div class="site-elev-tbl">
         ${rows.map(r => `
-          <button class="site-elev-row ${r.key === activeStage ? 'active' : ''}" data-stage="${r.key}" title="${r.label}으로 실시간 3D 지형 모핑">
-            <span>${r.label}</span>
+          <button class="site-elev-row ${r.key === activeStage ? 'active' : ''}" data-stage="${r.key}" title="${escHtml(r.label)}으로 실시간 3D 지형 모핑">
+            <span>${escHtml(r.label)}</span>
             <span class="site-elev-val">${Number(r.val).toFixed(2)} m</span>
-            <span class="site-elev-dz ${r.pos ? 'pos' : ''}">${r.dz}</span>
+            <span class="site-elev-dz ${r.pos ? 'pos' : ''}">${escHtml(r.dz)}</span>
           </button>
         `).join('')}
       </div>
-      <div class="site-card-foot">EPSG:5186 (${Math.round(site.E)}, ${Math.round(site.N)}) · ${basisNote} · 앵커 ${site.grade}등급 · 11.0 정본 기준</div>
+      <div class="site-card-foot">EPSG:5186 (${Math.round(site.E)}, ${Math.round(site.N)}) · ${escHtml(basisNote)} · 앵커 ${escHtml(site.grade)}등급 · 고지형 3면 11.0 정본 · 현재 현 지표 LiDAR</div>
     `;
     siteCardEl.classList.add('open');
     siteCardEl.onclick = e => e.stopPropagation();
@@ -1980,9 +2024,11 @@ async function init() {
       xfadeUniforms.uModA.value = (prevEntry?.isModern || prevM.isModern || String(prevM.file || '').includes('modern')) ? 1.0 : 0.0;
       xfadeUniforms.uModB.value = (curEntry?.isModern || curM.isModern || String(curM.file || '').includes('modern')) ? 1.0 : 0.0;
       xfadeUniforms.uMix.value = (ci === 0 || !(curM.fadeDur > 0)) ? 1.0 : easeInOut(clamp01((curT - curM.t) / curM.fadeDur));
+      const prevEraLbl = curEra;
       const match = String(curM.file || '').match(/(\d{4})/);
       const activeEraLbl = curEntry?.label || curM.label || (String(curM.file || '').includes('modern') ? '2026' : (match ? match[1] : curEra));
       curEra = activeEraLbl; eraMix = 1.0;
+      if (activeEraLbl !== prevEraLbl) analysisTools?.syncEra();
     }
 
     const evs = activePlan.events || [];
@@ -2074,9 +2120,14 @@ async function init() {
     if (filmPlaying) setFilmPlaying(false);
     if (!studioActive) {
       filmActive = false;
+      xfadeUniforms.uMapA.value = xfadeUniforms.uMapB.value;
+      xfadeUniforms.uModA.value = xfadeUniforms.uModB.value;
+      xfadeUniforms.uMix.value = 1.0;
+      eraMix = 1.0;
       document.getElementById('railPlayhead')?.classList.remove('show');
       if (Math.abs(camera.fov - 33.5) > 0.05) { camera.fov = 33.5; camera.updateProjectionMatrix(); }
       syncDockTimecode();
+      analysisTools?.syncEra();
     }
   }
 
@@ -2203,12 +2254,16 @@ async function init() {
     if (!mapEntries.length) return;
 
     const firstYr = mapEntries[0].yearNum;
+    const lastYr = mapEntries[mapEntries.length - 1].yearNum;
     const preEvents = places.filter(p => p.yearNum < firstYr);
+    const tailEvents = places.filter(p => p.yearNum >= lastYr);
     const hasPre = preEvents.length > 0;
+    const hasTail = tailEvents.length > 0;
     const padL = 4.5, padR = 95.5;
     const firstMapPct = hasPre ? 22 : padL;
+    const lastMapPct = hasTail ? (padR - (tailEvents.length >= 4 ? 14 : 9)) : padR;
     const nMaps = mapEntries.length;
-    const mapPcts = mapEntries.map((_, i) => nMaps === 1 ? 50 : firstMapPct + (i / (nMaps - 1)) * (padR - firstMapPct));
+    const mapPcts = mapEntries.map((_, i) => nMaps === 1 ? 50 : firstMapPct + (i / (nMaps - 1)) * (lastMapPct - firstMapPct));
 
     const railLine = document.getElementById('railLine');
     const railPre = document.getElementById('railPre');
@@ -2258,8 +2313,9 @@ async function init() {
       const yrA = mapEntries[mi].yearNum;
       const yrB = mi < nMaps - 1 ? mapEntries[mi + 1].yearNum : 9999;
       const spanEvs = places.filter(p => p.yearNum >= yrA && p.yearNum < yrB);
-      if (mi < nMaps - 1 && spanEvs.length) {
-        const pA = mapPcts[mi] + 3.2, pB = mapPcts[mi + 1] - 3.2;
+      if (spanEvs.length) {
+        const pA = mapPcts[mi] + 3.0;
+        const pB = mi < nMaps - 1 ? (mapPcts[mi + 1] - 3.0) : padR;
         spanEvs.forEach((pl, i) => {
           const pct = pA + ((i + 0.5) / spanEvs.length) * Math.max(1, pB - pA);
           addDot(pl, pct, false);
@@ -2346,6 +2402,7 @@ async function init() {
   const resetCompassOrView = () => {
     if (studioActive) return;
     if (filmPlaying || filmActive) exitFilmToExplore();
+    analysisTools?.hideProbe();
     const normAz = ((tgt.azim % 360) + 540) % 360 - 180;
     if (Math.abs(normAz) > 1.5) {
       tgt.azim = Math.round(tgt.azim / 360) * 360;
@@ -2373,7 +2430,7 @@ async function init() {
       }
       if (studioActive) { setStudioMode(false); return; }
       if (analysisTools?.isPanelOpen()) { analysisTools.closePanel(); return; }
-      if (d9?.selected()) { d9.close(); return; }
+      if (d9?.isCardOpen()) { d9.close(); return; }
       if (selectedSiteId) { clearSelectedSite(); return; }
       if (activePlace || filmPlaying) { clearPlacePin(); return; }
       if (placesList.length >= 2) { openHome(true); return; }
@@ -2601,7 +2658,9 @@ async function init() {
       }
     `,
   });
-  postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), dofMat));
+  const postQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), dofMat);
+  postScene.add(postQuad);
+  sceneDisposables.push(postQuad.geometry);
 
   const rebuildDofRT = (w, h, forceDpr = null) => {
     // Cap internal DoF buffer DPR at 1.35x (~2.2x fewer pixels on Retina, visually identical bokeh!)
@@ -2658,16 +2717,18 @@ async function init() {
   if (analysisBtn && !thumbMode && hasMorph) analysisBtn.style.display = 'inline-flex';
   if (!thumbMode && hasMorph) {
     d9 = mountD9({
-      THREE, scene, camera, canvas, viewportEl, signal, KM_TO_WORLD, data:d9Data,
+      THREE, scene, camera, canvas, viewportEl, slabMesh, signal, KM_TO_WORLD, data:d9Data,
       elevMToWorldY, elevAtKm, getDistance:() => cam.dist, getDisplay:displayKey,
       beforeSelect() {
         if (filmPlaying || filmActive) exitFilmToExplore();
         if (activePlace) clearPlacePin();
         clearSelectedSite();
+        analysisTools?.hideProbe();
         if (innerWidth < 1001) analysisTools?.closePanel();
       },
       focus(item) {
         if (filmPlaying || filmActive) exitFilmToExplore();
+        analysisTools?.hideProbe();
         const grid = item.plateau?.grid;
         const x = grid ? grid.xKm + grid.width * grid.dxKm / 2 : item.xKm;
         const z = grid ? grid.zKm + grid.height * grid.dzKm / 2 : item.zKm;
@@ -2678,20 +2739,19 @@ async function init() {
     });
     d9.setEnabled(d9Enabled());
     analysisTools = mountAnalysisTools({
-      THREE, scene, camera, viewportEl, slabMesh, maskVert, GRID, HALF_KM, SLAB_SIZE, KM_TO_WORLD,
+      THREE, scene, camera, canvas, viewportEl, slabMesh, maskVert, GRID, HALF_KM, KM_TO_WORLD,
       CENTER_E: majorSitesData?.centerE ?? 191928.0,
       CENTER_N: majorSitesData?.centerN ?? 407680.0,
-      demByStage, elevMToWorldY, elevAtKm, currentElevAtIdx,
+      demByStage, elevAtKm,
       getActiveStage: () => activeStage,
       getDisplay:displayKey, getD9:d9Enabled, setD9:toggleD9,
       getScale:() => trueScale, setScale, d9, d9Data,
-      getReliefMix: () => reliefMix,
       getCurEra: () => curEra,
       getIsHistoricalEra: () => {
         const entry = mapEntryByLabel.get(String(curEra));
         return Boolean(entry && !entry.morphKind);
       },
-      xfadeUniforms, confTex, confStats, diagStats, v4Stats, validLand, majorSites, signal,
+      xfadeUniforms, ensureOverlayTex, confStats, diagStats, v4Stats, validLand, majorSites, signal,
     });
   }
 
@@ -2710,7 +2770,7 @@ async function init() {
     syncFilmTime(tSec, true);
     dimAlpha = targetDim;
     const gDim = 1.0 - 0.62 * dimAlpha;
-    sun.intensity = 2.20 * gDim; fill.intensity = 0.72 * gDim; amb.intensity = 0.28 * gDim;
+    applyLighting(gDim);
     pinLight.intensity = 0.28 * dimAlpha;
     const eR = cam.elev * Math.PI / 180, aR = cam.azim * Math.PI / 180, hr = cam.dist * Math.cos(eR);
     camera.position.set(cam.lx + Math.sin(aR)*hr, cam.ly + cam.dist*Math.sin(eR), cam.lz + Math.cos(aR)*hr);
@@ -2723,7 +2783,7 @@ async function init() {
       const portraitCapScale = camera.aspect < 0.92 ? clamp(camera.aspect * 1.32, 0.74, 1.0) : 1.0;
       holoGroup.scale.setScalar(clamp(camToPin / 4.75, 0.72, 3.6) * portraitCapScale);
     }
-    if (dofRT) {
+    if (dofEnabled && dofRT) {
       dofMat.uniforms.uFocusDist.value = cam.dist;
       dofMat.uniforms.uBlurScale.value = smoothstep(88.0, 58.0, cam.elev);
       dofMat.uniforms.uTime.value = tSec;
@@ -2742,6 +2802,8 @@ async function init() {
       clearSelectedSite();
       if (analysisTools) analysisTools.setHidden(true);
       if (analysisBtn) analysisBtn.style.display = 'none';
+      if (stageMorphPill) stageMorphPill.classList.remove('show');
+      if (notice) notice.hidden = true;
       activePlace = null; targetDim = 0; holoGroup.visible = false; setHoloOpacity(1.0);
       if (studioToggleBtn) studioToggleBtn.style.display = 'none';
       if (mapNavCtrl) mapNavCtrl.classList.remove('show');
@@ -2793,8 +2855,10 @@ async function init() {
         console.error('Editor module failed:', e);
         studioActive = false;
         if (studioToggleBtn && !thumbMode) studioToggleBtn.style.display = 'inline-flex';
-      if (analysisBtn && !thumbMode && hasMorph) analysisBtn.style.display = 'inline-flex';
-      if (analysisTools) analysisTools.setHidden(false);
+        if (analysisBtn && !thumbMode && hasMorph) analysisBtn.style.display = 'inline-flex';
+        if (analysisTools) analysisTools.setHidden(false);
+        if (stageMorphPill) stageMorphPill.classList.toggle('show', hasMorph && !thumbMode);
+        syncDisplay();
         if (mapNavCtrl && !thumbMode) mapNavCtrl.classList.add('show');
         if (navPill && !thumbMode) navPill.style.display = '';
         if (studioBackPill) studioBackPill.classList.remove('show');
@@ -2812,6 +2876,8 @@ async function init() {
       if (studioToggleBtn && !thumbMode) studioToggleBtn.style.display = 'inline-flex';
       if (analysisBtn && !thumbMode && hasMorph) analysisBtn.style.display = 'inline-flex';
       if (analysisTools) analysisTools.setHidden(false);
+      if (stageMorphPill) stageMorphPill.classList.toggle('show', hasMorph && !thumbMode);
+      syncDisplay();
       if (mapNavCtrl && !thumbMode) mapNavCtrl.classList.add('show');
       if (navPill && !thumbMode) navPill.style.display = '';
       if (studioBackPill) studioBackPill.classList.remove('show');
@@ -2828,7 +2894,7 @@ async function init() {
   }
   if (studioToggleBtn) studioToggleBtn.onclick = () => setStudioMode(true);
   if (studioBackBtn) studioBackBtn.onclick = () => setStudioMode(false);
-  if (editMode && !thumbMode) await setStudioMode(true);
+  if (pendingEditMode && !thumbMode) { pendingEditMode = false; await setStudioMode(true); }
 
   let rafId = 0, last = performance.now(), mountElapsed = 0;
   function renderFrame(now) {
@@ -2863,7 +2929,7 @@ async function init() {
       if (Math.abs(reliefMix - reliefTarget) <= 0.002) reliefMix = reliefTarget;
       terrainDirty = true;
     }
-    if (terrainDirty) syncTerrainMesh();
+    if (terrainDirty) syncTerrainMesh(stageMorphT >= 1.0 && Math.abs(reliefMix - reliefTarget) <= 0.002);
 
     dimAlpha = lerp(dimAlpha, targetDim, 1 - Math.exp(-7 * dt));
     const gDim = 1.0 - 0.62 * dimAlpha;
@@ -2934,7 +3000,10 @@ async function init() {
     for (const {img} of [...tileImgs,...morphDemImgs]) img.close?.();
     maskImg?.close?.();
     eligibility.close?.();
-    for (const tex of [confTex, diagTex, v4Tex, floodTex]) tex.dispose();
+    for (const tex of [overlayTexCache.conf, overlayTexCache.diag, overlayTexCache.v4, placeholderTex, floodTex]) { if (tex) tex.dispose(); }
+    for (const d of sceneDisposables) { try { d.dispose(); } catch {} }
+    try { sun.shadow.dispose(); } catch {}
+    try { paperAudio.dispose?.(); } catch {}
     if (floorInkTx) { try { floorInkTx.dispose(); } catch {} }
     for (const d of floorPlacardDisposables) { try { d.dispose(); } catch {} }
     for (const tex of mapTexByFile.values()) { try { tex.dispose(); } catch {} }

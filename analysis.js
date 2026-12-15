@@ -8,6 +8,7 @@
  */
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 
 const deltaKey = (title, colors, ranges) => ({
   title, items: colors.split(' ').map((color,i) => ({ color:'#'+color, label:ranges[i]+' m' })),
@@ -21,10 +22,10 @@ const DELTA_LEGENDS = {
 
 export function mountAnalysisTools(ctx) {
   const {
-    THREE, scene, camera, viewportEl, slabMesh, maskVert, GRID, HALF_KM,
-    SLAB_SIZE, KM_TO_WORLD, CENTER_E, CENTER_N, demByStage, elevMToWorldY,
-    elevAtKm, getActiveStage, getReliefMix, getCurEra, getIsHistoricalEra,
-    xfadeUniforms, confTex, confStats, diagStats, v4Stats, validLand, majorSites, signal,
+    THREE, scene, camera, canvas, viewportEl, slabMesh, maskVert, GRID, HALF_KM,
+    KM_TO_WORLD, CENTER_E, CENTER_N, demByStage,
+    elevAtKm, getActiveStage, getCurEra, getIsHistoricalEra,
+    xfadeUniforms, ensureOverlayTex, confStats, diagStats, v4Stats, validLand, majorSites, signal,
     getDisplay, getD9, setD9, getScale, setScale, d9, d9Data,
   } = ctx;
 
@@ -35,7 +36,7 @@ export function mountAnalysisTools(ctx) {
   const slicePanelEl = document.getElementById('slicePanel');
 
   if (!analysisPanel) {
-    return { syncTerrain() {}, syncStage() {}, syncEra() {}, setHidden() {}, closePanel() {}, cleanup() {} };
+    return { syncTerrain() {}, syncStage() {}, syncEra() {}, setHidden() {}, closePanel() {}, isPanelOpen() { return false; }, hideProbe() {}, cleanup() {} };
   }
 
   const state = {
@@ -44,13 +45,12 @@ export function mountAnalysisTools(ctx) {
     waterElevM: 7.5,
     sliceOn: false,
     sliceAxis: 'ew', // 'ew' (constant N / zKm) or 'ns' (constant E / xKm)
-    slicePosKm: -0.21, // N ~ 407,890 (right across 군수리사지 · 궁남지 · 화지산!)
+    slicePosKm: -0.20, // N ~ 407,880 (aligned to step=0.02, right across 군수리사지 · 궁남지 · 화지산)
     histOpacity: 1.0,
     confOn: false, diagOn: false, v4On: false,
     hidden: false,
   };
 
-  const disposables = [];
   const hasAllStages = Boolean(demByStage.a && demByStage.b1 && demByStage.b2 && demByStage.now);
 
   // Probe, profile and flood always sample the four 11.0 reference grids.
@@ -75,8 +75,10 @@ export function mountAnalysisTools(ctx) {
     return top + (bot - top) * tz;
   }
 
-  // Use stage-specific 1-sigma values (11.0 group-RMS for A/B-1/B-2; vertical tolerance for modern LiDAR).
-  const STAGE_SIGMA = { a: 1.18, b1: 1.97, b2: 1.51, now: 0.15 };
+  // Stage-specific 1-sigma values:
+  // A/B-1/B-2 = 11.0 group-RMS from 핵심비교.csv (55/16/13 groups);
+  // now = 0.42 m measured GCP affine residual RMSE (n=321, ground_vertical_corrected_gcp_affine.las.gcp_affine.json).
+  const STAGE_SIGMA = { a: 1.18, b1: 1.97, b2: 1.51, now: 0.42 };
   const STAGE_LABEL = { a: 'A', b1: 'B-1', b2: 'B-2', now: '현재' };
   const bands = [
     ['1σ 아래 (침수 우세)', s => `z < H − ${s}`, '#185786'],
@@ -211,7 +213,24 @@ export function mountAnalysisTools(ctx) {
     slicePanelEl.classList.add('open');
 
     const valid = profile.filter(Boolean);
-    if (valid.length < 2) return;
+    const sliceCoordVal = state.sliceAxis === 'ew'
+      ? Math.round(CENTER_N - state.slicePosKm * 1000)
+      : Math.round(CENTER_E + state.slicePosKm * 1000);
+    const axisLbl = state.sliceAxis === 'ew'
+      ? `동서 토층 단면 (N ${sliceCoordVal.toLocaleString()} · 서→동)`
+      : `남북 토층 단면 (E ${sliceCoordVal.toLocaleString()} · 남→북)`;
+    if (valid.length < 2) {
+      slicePanelEl.innerHTML = `
+        <div class="slice-hdr">
+          <span class="slice-title">${esc(axisLbl)}</span>
+          <button id="sliceCloseBtn" class="icon-btn slice-close" title="단면 닫기">×</button>
+        </div>
+        <div class="an-note" style="padding:18px 8px;text-align:center;">이 단면선에는 유효 육상 표본이 없습니다. 슬라이더를 이동하세요.</div>
+      `;
+      const cBtn = slicePanelEl.querySelector('#sliceCloseBtn');
+      if (cBtn) cBtn.onclick = e => { e.stopPropagation(); state.sliceOn = false; const cb = analysisPanel.querySelector('#optSliceOn'); if (cb) cb.checked = false; syncSlice(); };
+      return;
+    }
 
     let minZ = 1e9, maxZ = -1e9;
     for (const p of valid) {
@@ -271,15 +290,13 @@ export function mountAnalysisTools(ctx) {
       gridSvg += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>`;
       gridSvg += `<text x="${padL - 5}" y="${Number(y) + 3}" text-anchor="end" fill="#8E8981" font-size="9.5" font-family="GSM,monospace">${z}m</text>`;
     }
-    for (let dm = 0; dm <= 2100; dm += 500) {
+    const spanM = Math.round(HALF_KM * 2000);
+    for (let dm = 0; dm <= spanM; dm += 500) {
       const x = xOf(dm).toFixed(1);
       gridSvg += `<text x="${x}" y="${H - 5}" text-anchor="middle" fill="#8E8981" font-size="9" font-family="GSM,monospace">${dm}m</text>`;
     }
 
-    // Nearby major sites along this slice (within 130 m)
-    const sliceCoordVal = state.sliceAxis === 'ew'
-      ? Math.round(CENTER_N - state.slicePosKm * 1000)
-      : Math.round(CENTER_E + state.slicePosKm * 1000);
+    // Nearby major sites along this slice (within 135 m)
     let siteMarkersSvg = '';
     for (const s of (majorSites || [])) {
       const perpM = state.sliceAxis === 'ew'
@@ -290,8 +307,8 @@ export function mountAnalysisTools(ctx) {
           ? (s.xKm + HALF_KM) * 1000
           : (-s.zKm + HALF_KM) * 1000;
         const sx = xOf(alongM);
-        siteMarkersSvg += `<line x1="${sx.toFixed(1)}" y1="${padT}" x2="${sx.toFixed(1)}" y2="${H - padB}" stroke="${s.color}" stroke-width="1" stroke-dasharray="2 2" opacity="0.72"/>`;
-        siteMarkersSvg += `<text x="${sx.toFixed(1)}" y="${padT - 4}" text-anchor="middle" fill="#F5F2EC" font-size="9.5" font-family="GS,Malgun Gothic,sans-serif">${s.shortName}</text>`;
+        siteMarkersSvg += `<line x1="${sx.toFixed(1)}" y1="${padT}" x2="${sx.toFixed(1)}" y2="${H - padB}" stroke="${esc(s.color)}" stroke-width="1" stroke-dasharray="2 2" opacity="0.72"/>`;
+        siteMarkersSvg += `<text x="${sx.toFixed(1)}" y="${padT - 4}" text-anchor="middle" fill="#F5F2EC" font-size="9.5" font-family="GS,Malgun Gothic,sans-serif">${esc(s.shortName)}</text>`;
       }
     }
 
@@ -299,18 +316,18 @@ export function mountAnalysisTools(ctx) {
     if (state.waterOn) {
       const stageSigma = STAGE_SIGMA[getActiveStage()] ?? confStats.sigma_m;
       const wy = yOf(state.waterElevM).toFixed(1);
-      waterSvg = `<rect x="${padL}" y="${yOf(state.waterElevM+stageSigma)}" width="${pw}" height="${yOf(state.waterElevM-stageSigma)-yOf(state.waterElevM+stageSigma)}" fill="#e6a13f" opacity=".22"/><line x1="${padL}" y1="${wy}" x2="${W - padR}" y2="${wy}" stroke="#6BB2C8" stroke-width="1.3" stroke-dasharray="4 3"/>
-        <text x="${W - padR - 2}" y="${Number(wy) - 4}" text-anchor="end" fill="#8CD0E5" font-size="9" font-family="GSM,monospace">수위 EL ${state.waterElevM.toFixed(1)}m (±${stageSigma.toFixed(2)}m)</text>`;
+      const yTop = yOf(state.waterElevM + stageSigma);
+      const yBot = yOf(state.waterElevM - stageSigma);
+      const lblY = clamp(Number(wy) - 4, padT + 10, H - padB - 4);
+      waterSvg = `<g clip-path="url(#slicePlotClip)"><rect x="${padL}" y="${yTop.toFixed(1)}" width="${pw}" height="${Math.max(0, yBot - yTop).toFixed(1)}" fill="#e6a13f" opacity=".22"/><line x1="${padL}" y1="${wy}" x2="${W - padR}" y2="${wy}" stroke="#6BB2C8" stroke-width="1.3" stroke-dasharray="4 3"/></g>
+        <text x="${W - padR - 2}" y="${lblY.toFixed(1)}" text-anchor="end" fill="#8CD0E5" stroke="rgba(18,16,14,0.88)" stroke-width="3" stroke-linejoin="round" paint-order="stroke" font-size="9" font-family="GSM,monospace">수위 EL ${state.waterElevM.toFixed(1)}m (±${stageSigma.toFixed(2)}m)</text>`;
     }
 
     const active = getActiveStage();
-    const axisLbl = state.sliceAxis === 'ew'
-      ? `동서 토층 단면 (N ${sliceCoordVal.toLocaleString()} · 서→동)`
-      : `남북 토층 단면 (E ${sliceCoordVal.toLocaleString()} · 남→북)`;
 
     slicePanelEl.innerHTML = `
       <div class="slice-hdr">
-        <span class="slice-title">${axisLbl}</span>
+        <span class="slice-title">${esc(axisLbl)}</span>
         <div class="slice-legend">
           <span class="sl-item ${active === 'a' ? 'act' : ''}"><i style="background:#9EA8A4;"></i>A 자연면</span>
           <span class="sl-item ${active === 'b1' ? 'act' : ''}"><i style="background:#DFB66E;"></i>B-1 최초</span>
@@ -320,6 +337,7 @@ export function mountAnalysisTools(ctx) {
         <button id="sliceCloseBtn" class="icon-btn slice-close" title="단면 닫기">×</button>
       </div>
       <svg class="slice-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+        <defs><clipPath id="slicePlotClip"><rect x="${padL}" y="${padT}" width="${pw}" height="${ph}"/></clipPath></defs>
         ${gridSvg}
         <path d="${buildBandPath('now', 'b2')}" fill="rgba(116, 148, 184, 0.24)" stroke="none"/>
         <path d="${buildBandPath('b2', 'b1')}" fill="rgba(217, 95, 59, 0.30)" stroke="none"/>
@@ -365,9 +383,9 @@ export function mountAnalysisTools(ctx) {
     }
     let html = getD9() ? d9.legend() : '';
     const section = (title,items,note='') => {
-      html += `<div class="leg-sec"><div class="leg-title">${title}</div>` +
-        items.map(({color,label}) => `<div class="leg-row"><i class="leg-sw" style="background:${color}"></i>${label}</div>`).join('') +
-        (note ? `<div class="an-note">${note}</div>` : '') + '</div>';
+      html += `<div class="leg-sec"><div class="leg-title">${esc(title)}</div>` +
+        items.map(({color,label}) => `<div class="leg-row"><i class="leg-sw" style="background:${esc(color)}"></i>${esc(label)}</div>`).join('') +
+        (note ? `<div class="an-note">${esc(note)}</div>` : '') + '</div>';
     };
     if (state.waterOn) {
       const st = getActiveStage();
@@ -386,9 +404,12 @@ export function mountAnalysisTools(ctx) {
       color:t.color,label:`${t.id} · ${t.label} (${t.pct.toFixed(1)}%)`
     })), '11·12등급 · 대리 A 격리 공백');
     if (getCurEra() === 'ΔZ') {
-      const {title,items} = DELTA_LEGENDS[getActiveStage()];
-      section(getDisplay()==='b2_raw' ? 'B-2 연속면 − B-1 · 검토용' : title,
-        items,getActiveStage()==='b1'?'T_fill 절대 체적 해석 금지':'');
+      const st = getActiveStage();
+      const {title,items} = DELTA_LEGENDS[st];
+      const deltaNote = st === 'b1' ? 'T_fill 절대 체적 해석 금지'
+        : st === 'b2' ? (getDisplay()==='b2_raw' ? '연속면 검토용 · T_fill 절대 체적 해석 금지' : 'T_fill 절대 체적 해석 금지')
+        : '';
+      section(getDisplay()==='b2_raw' ? 'B-2 연속면 − B-1 · 검토용' : title, items, deltaNote);
     }
     deltaLegendEl.innerHTML = html;
     deltaLegendEl.classList.toggle('open',Boolean(html));
@@ -397,10 +418,16 @@ export function mountAnalysisTools(ctx) {
   // --- 4. Shader Uniforms Sync (Historical Opacity + Confidence Overlay) ---
   function syncShaderControls() {
     const isHist = getIsHistoricalEra();
-    xfadeUniforms.uHistOpacity.value = isHist ? state.histOpacity : 1.0;
-    xfadeUniforms.uConfOpacity.value = (state.confOn && confTex && !state.hidden) ? 0.90 : 0.0;
-    xfadeUniforms.uDiagOn.value = state.diagOn && !state.hidden;
-    xfadeUniforms.uV4On.value = state.v4On && !state.hidden;
+    xfadeUniforms.uHistOpacity.value = (isHist && !state.hidden) ? state.histOpacity : 1.0;
+    const confActive = state.confOn && !state.hidden;
+    const diagActive = state.diagOn && !state.hidden;
+    const v4Active = state.v4On && !state.hidden;
+    if (confActive) ensureOverlayTex?.('conf');
+    if (diagActive) ensureOverlayTex?.('diag');
+    if (v4Active) ensureOverlayTex?.('v4');
+    xfadeUniforms.uConfOpacity.value = confActive ? 0.90 : 0.0;
+    xfadeUniforms.uDiagOn.value = diagActive;
+    xfadeUniforms.uV4On.value = v4Active;
     const histHint = analysisPanel.querySelector('#histBlendHint');
     if (histHint) {
       histHint.textContent = isHist
@@ -418,6 +445,10 @@ export function mountAnalysisTools(ctx) {
 
   const onPointerMove = e => {
     if (state.hidden || !probeEl || !hasAllStages || e.buttons !== 0) return;
+    if (canvas && e.target !== canvas) {
+      probeEl.classList.remove('show');
+      return;
+    }
     const now = performance.now();
     if (now - lastProbeMs < 48) return;
     lastProbeMs = now;
@@ -489,14 +520,14 @@ export function mountAnalysisTools(ctx) {
       </label>
       <select id="d9Jump" aria-label="D9 상세와 위치 확대">
         <option value="">표지 선택 및 위치 확대</option>
-        ${d9Data.items.map(i => `<option value="${i.cyl_id}">${i.cyl_id} · ${i.rid} · ${i.cause_type} ${i.cause_name}</option>`).join('')}
+        ${d9Data.items.map(i => `<option value="${esc(i.cyl_id)}">${esc(i.cyl_id)} · ${esc(i.rid)} · ${esc(i.cause_type)} ${esc(i.cause_name)}</option>`).join('')}
       </select>
       <div class="set-sub" id="supportNote">하한 2,202칸을 0.30 m 허용차로 비교했습니다. 정본은 지면 상한과 절단 보정도 적용합니다. 1 m 격자에서 정본이 더 낮은 곳은 절단부 37화소입니다.</div>
     </div>
 
     <div class="an-block">
       <label class="set-row">
-        <span>고수위 · ±1σ<span class="set-sub">11.0 정본 (A 1.18 · B-1 1.97 · B-2 1.51 · 현재 0.15 m) · ③ 하상 제외</span></span>
+        <span>고수위 · ±1σ<span class="set-sub">11.0 정본 (A 1.18 · B-1 1.97 · B-2 1.51 · 현재 0.42 m) · ③ 하상 제외</span></span>
         <input id="optWaterOn" type="checkbox" class="sw" />
       </label>
       <div class="an-slider-row">
@@ -509,7 +540,7 @@ export function mountAnalysisTools(ctx) {
         <button class="an-chip" data-wl="7.5">7.5 m</button>
         <button class="an-chip" data-wl="8.5">8.5 m</button>
       </div>
-      <div class="an-note">저지 고개 차(0.06~0.48 m) &lt; 수직 오차(1σ 1.18 m). 수문·배수 방향 결정 불가. 침수 면적은 ±1σ 범위로만 해석하세요.</div>
+      <div class="an-note" id="waterSigmaNote">A 자연면 저지 고개 차(0.06~0.48 m) &lt; 수직 오차(1σ 1.18 m). 수문·배수 방향 결정 불가. 침수 면적은 ±1σ 범위로만 해석하세요.</div>
     </div>
 
     <div class="an-block">
@@ -522,8 +553,8 @@ export function mountAnalysisTools(ctx) {
         <button class="an-chip" data-axis="ns">남북 단면 (N-S)</button>
       </div>
       <div class="an-slider-row">
-        <span class="an-val" id="slicePosVal">N 407,890</span>
-        <input id="slicePosRng" class="pace-rng" type="range" min="-0.92" max="0.92" step="0.02" value="-0.21" />
+        <span class="an-val" id="slicePosVal">N 407,880</span>
+        <input id="slicePosRng" class="pace-rng" type="range" min="-0.92" max="0.92" step="0.02" value="-0.20" />
       </div>
     </div>
 
@@ -586,10 +617,21 @@ export function mountAnalysisTools(ctx) {
   const supportToggle = analysisPanel.querySelector('#optD9On');
   const jump = analysisPanel.querySelector('#d9Jump');
   const scaleButtons = [analysisPanel.querySelector('#scaleEmphasis'),analysisPanel.querySelector('#scaleReal')];
+  function syncWaterSigmaNote() {
+    const noteEl = analysisPanel.querySelector('#waterSigmaNote');
+    if (!noteEl) return;
+    const st = getActiveStage();
+    const sVal = (STAGE_SIGMA[st] ?? confStats.sigma_m).toFixed(2);
+    const stLbl = STAGE_LABEL[st] || st;
+    noteEl.textContent = st === 'now'
+      ? `현재 LiDAR 수직 오차(1σ ${sVal} m, GCP 321점 RMSE). 침수 면적은 ±1σ 범위로만 해석하세요.`
+      : `A 자연면 저지 고개 차(0.06~0.48 m) < ${stLbl} 수직 오차(1σ ${sVal} m). 수문·배수 방향 결정 불가. 침수 면적은 ±1σ 범위로만 해석하세요.`;
+  }
   function syncViewOptions() {
     supportToggle.checked = getD9();
     jump.hidden = !getD9();
     analysisPanel.querySelector('#supportNote').hidden = getActiveStage()!=='b2';
+    syncWaterSigmaNote();
     scaleButtons.forEach((btn,i) => {
       const active = Boolean(i) === getScale();
       btn.classList.toggle('active', active);
@@ -638,7 +680,7 @@ export function mountAnalysisTools(ctx) {
     btn.onclick = () => {
       state.sliceAxis = btn.dataset.axis;
       analysisPanel.querySelectorAll('[data-axis]').forEach(b => b.classList.toggle('active', b === btn));
-      state.slicePosKm = state.sliceAxis === 'ew' ? -0.21 : -0.11; // pass through Gunsuri-saji on both axes
+      state.slicePosKm = state.sliceAxis === 'ew' ? -0.20 : -0.10; // aligned to step=0.02, across Gunsuri-saji on both axes
       slicePosRng.value = state.slicePosKm.toFixed(2);
       syncSlicePosLabel();
       if (!state.sliceOn) { state.sliceOn = true; optSliceOn.checked = true; }
@@ -708,11 +750,12 @@ export function mountAnalysisTools(ctx) {
     isPanelOpen() {
       return state.panelOpen;
     },
+    hideProbe() {
+      probeEl?.classList.remove('show');
+    },
     cleanup() {
       clearSliceLines();
-
       scene.remove(sliceLineGroup);
-      for (const d of disposables) { try { d.dispose(); } catch {} }
       analysisPanel.classList.remove('open');
       analysisPanel.innerHTML = '';
       if (slicePanelEl) { slicePanelEl.classList.remove('open'); slicePanelEl.innerHTML = ''; }

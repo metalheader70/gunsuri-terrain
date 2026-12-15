@@ -67,13 +67,16 @@ function makeTanhCurve(amount = 2.2) {
   return curve;
 }
 
+let globalMuted = false;
+
 export async function createPaperAudio(lat, lon) {
   const id = await musicIdentity(lat, lon);
-  let ac = null, masterGain = null, sfxBus = null, droneBus = null, droneGain = null;
-  let muted = false, dronePlaying = false, curChordIdx = -1, droneNodes = [], lastHoverAt = 0;
+  let ac = null, masterGain = null, sfxBus = null, droneBus = null, droneGain = null, breathLfo = null;
+  let muted = globalMuted, disposed = false, dronePlaying = false, curChordIdx = -1, droneNodes = [], lastHoverAt = 0;
 
   // Silently unlock AudioContext on the very first user gesture so hover/ambient cues never queue while suspended!
   const unlockOnce = () => {
+    if (disposed) return;
     ensureCtx();
     if (ac && ac.state === 'suspended') { try { ac.resume(); } catch {} }
     window.removeEventListener('pointerdown', unlockOnce, true);
@@ -83,10 +86,11 @@ export async function createPaperAudio(lat, lon) {
   window.addEventListener('keydown', unlockOnce, true);
 
   function ensureCtx() {
+    if (disposed) return null;
     if (ac) { if (ac.state === 'suspended' && !document.hidden) { try { ac.resume(); } catch {} } return ac; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return null;
-    ac = new AC();
+    try { ac = new AC(); } catch { return null; }
     const limiter = ac.createDynamicsCompressor();
     limiter.threshold.value = -4.0; limiter.knee.value = 8.0; limiter.ratio.value = 6.0;
     limiter.attack.value = 0.004; limiter.release.value = 0.12;
@@ -126,9 +130,9 @@ export async function createPaperAudio(lat, lon) {
     droneGain = ac.createGain(); droneGain.gain.value = 0.0;
     // Very slow ~11.8s breathing swell (~8 dB organic ramp up & fall down)
     const breathGain = ac.createGain(); breathGain.gain.value = 0.68;
-    const lfo = ac.createOscillator(); lfo.frequency.value = 0.085;
+    breathLfo = ac.createOscillator(); breathLfo.frequency.value = 0.085;
     const lfoAmp = ac.createGain(); lfoAmp.gain.value = 0.30;
-    lfo.connect(lfoAmp); lfoAmp.connect(breathGain.gain); lfo.start();
+    breathLfo.connect(lfoAmp); lfoAmp.connect(breathGain.gain); breathLfo.start();
 
     droneBus.connect(shaper); shaper.connect(lpf);
     lpf.connect(dryGain); dryGain.connect(breathGain);
@@ -282,6 +286,7 @@ export async function createPaperAudio(lat, lon) {
 
   function setMuted(flag) {
     muted = Boolean(flag);
+    globalMuted = muted;
     if (ac && masterGain) masterGain.gain.setTargetAtTime(muted ? 0.0 : 1.45, ac.currentTime, 0.05);
   }
 
@@ -317,6 +322,21 @@ export async function createPaperAudio(lat, lon) {
     }
   }
 
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    window.removeEventListener('pointerdown', unlockOnce, true);
+    window.removeEventListener('keydown', unlockOnce, true);
+    try { stopDroneVoices(0.05, false); } catch {}
+    try { breathLfo?.stop(); } catch {}
+    breathLfo = null;
+    if (ac) {
+      const toClose = ac;
+      ac = null;
+      try { if (toClose.state !== 'closed') toClose.close(); } catch {}
+    }
+  }
+
   return {
     identity: id,
     playCaptionTyping,
@@ -326,6 +346,7 @@ export async function createPaperAudio(lat, lon) {
     syncDrone,
     setMuted,
     isMuted: () => muted,
+    dispose,
   };
 }
 

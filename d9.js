@@ -1,12 +1,13 @@
 // D9 annotations refer to the 1 m model. They never modify the terrain or analysis grids.
 const COLORS = {H:'#23588c', C:'#ae4225', U:'#754381', F:'#00665c'};
 const TYPES = {H:'구릉 추세 외삽', C:'R111 절단면', U:'A 상한 후광', F:'저지 실성토·급변'};
-const KINDS = {plateau:'지지 상판',pin:'수직 표지',badge:'절단 경고'};
+const KINDS = {plateau:'지지 상판',pin:'수직 표지',badge:'경고 표지'};
+const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const m = x => Number(x).toFixed(2) + ' m';
-const keyMark = k => `<b class="d9-key" style="--ink:${COLORS[k]}">${k}</b>`;
+const keyMark = k => `<b class="d9-key" style="--ink:${COLORS[k]}">${esc(k)}</b>`;
 
 export function mountD9(ctx) {
-  const {THREE, scene, camera, canvas, viewportEl, signal, KM_TO_WORLD:km, data,
+  const {THREE, scene, camera, canvas, viewportEl, slabMesh, signal, KM_TO_WORLD:km, data,
     elevMToWorldY:height, elevAtKm, getDistance, getDisplay, beforeSelect, focus} = ctx;
   if (data.stats.count!==28 || data.stats.samples!==812) throw new Error('D9 자료 수가 일치하지 않습니다.');
   const layer = document.getElementById('d9Layer');
@@ -209,26 +210,27 @@ export function mountD9(ctx) {
   }
   function cardBody(o) {
     const conflict=o.cap_conflict;
-    const zoneGrade=o.pq_grade && `<span class="d9-grade">${o.pq_grade} · ${o.pq_scope}</span>`;
+    const zoneGrade=o.pq_grade && `<span class="d9-grade">${esc(o.pq_grade)} · ${esc(o.pq_scope)}</span>`;
+    const kindLabel = (o.render_kind==='badge' && o.cause_type==='C') ? '절단 경고' : KINDS[o.render_kind];
     const rows=[
       ['관측 하한',m(o.lower_bound_m)],['지면 상한',m(o.cap_m)],
-      ['출처',o.source_kind],['표고 1σ',m(o.sigma_m)],
+      ['출처',esc(o.source_kind)],['표고 1σ',m(o.sigma_m)],
       ['위치 오차',m(o.pos_err_m)],['기여 표본',o.sample_count+'개'],
       ['지지 범위',o.px.toLocaleString()+' px'],['1 m 초과',o.px_gt1m.toLocaleString()+' px'],
     ];
     const note=o.pq_grade ? `<div class="d9-disc">
-      ${o.warning ? `<strong>${o.warning}</strong>` : ''}
+      ${o.warning ? `<strong>${esc(o.warning)}</strong>` : ''}
       <span>정점 오차 원 내 최고 ${m(o.disc_max_raw_m)} · 결손 ${m(o.disc_deficit_m)}</span>
-      <span>${o.pq_scope==='부지' ? `R111 부지 25칸 중 18칸에 결손 · 정점 개별 ${o.point_grade}` :
+      <span>${o.pq_scope==='부지' ? `R111 부지 25칸 중 18칸에 결손 · 정점 개별 ${esc(o.point_grade)}` :
         o.pq_grade==='P' ? '위치 오차를 고려해도 1σ보다 큰 결손이 남습니다.' :
         '위치 오차를 고려하면 남는 결손은 1σ 이내입니다.'}</span>
     </div>` : '';
     const routes = [o.route_6m && `6 m 경로 ${o.route_6m}개`, o.route_2m && `2 m 경로 ${o.route_2m}개`].filter(Boolean).join(' · ');
     return `<header class="d9-hdr">
-        <div>${keyMark(o.cause_type)} <strong>${o.cyl_id}</strong> <span>${o.rid}</span>${zoneGrade || ''}</div>
+        <div>${keyMark(o.cause_type)} <strong>${esc(o.cyl_id)}</strong> <span>${esc(o.rid)}</span>${zoneGrade || ''}</div>
         <button id="d9Close" class="icon-btn" aria-label="D9 카드 닫기" title="닫기 (Esc)">×</button>
       </header>
-      <div class="d9-subtitle">${KINDS[o.render_kind]} · ${o.cause_name} <small>원인 가설</small></div>
+      <div class="d9-subtitle">${esc(kindLabel)} · ${esc(o.cause_name)} <small>원인 가설</small></div>
       <div class="d9-levels">
         <span>연속면<b>${m(o.raw_m)}</b></span>
         <span>11.0 정본<b>${m(o.canonical_m)}</b></span>
@@ -239,7 +241,7 @@ export function mountD9(ctx) {
       <dl>${rows.map(([key,val]) => `<div><dt>${key}</dt><dd>${val}</dd></div>`).join('')}</dl>
       <div class="d9-meta">
         <span>${routes}${o.mixed_causes?' · 혼합 기여':''}</span>
-        ${o.all_rids.length>1 ? `<span>조사 ${o.all_rids.join(' · ')}</span>`:''}
+        ${o.all_rids.length>1 ? `<span>조사 ${esc(o.all_rids.join(' · '))}</span>`:''}
         ${o.plateau ? `<span>정본 상판 ${o.plateau.height_min_m.toFixed(2)}~${m(o.plateau.height_max_m)}</span>`:''}
         <span>표본 점은 하한 표고 · 상한 충돌 ${o.cap_conflict_count}개</span>
         <span>EPSG:5186 · E ${o.E.toFixed(2)} · N ${o.N.toFixed(2)}</span>
@@ -301,7 +303,10 @@ export function mountD9(ctx) {
     ray.params.Line.threshold=span*3;
     ray.params.Points.threshold=span*4;
     const hit=ray.intersectObjects(targets,false)[0];
-    if (hit) select(hit.object.userData.id);
+    if (hit) {
+      const slabHit = slabMesh ? ray.intersectObject(slabMesh, false)[0] : null;
+      if (!slabHit || hit.distance <= slabHit.distance + 0.08) select(hit.object.userData.id);
+    }
   },{signal});
 
   // Reserve every visible panel and site label before assigning positions to the 28 controls.
@@ -393,7 +398,7 @@ export function mountD9(ctx) {
       }
       dirty=true;
     },
-    selected:()=>chosen,select,close,frame,legend,
+    selected:()=>chosen,isCardOpen:()=>Boolean(chosen && !card.hidden),select,close,frame,legend,
     syncTerrain() { for (const sync of resync) sync(); dirty=true; },
     dispose() {
       cardObserver.disconnect();

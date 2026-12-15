@@ -33,7 +33,7 @@
   "morphGrid": 512,
   "previewGrid": 96,
   "homeMaxElev": 1.005,
-  "sourceVersion": "재구축 11.0",
+  "sourceVersion": "현 지표 LiDAR (GCP affine 보정)",
   "sourceResolutionM": 0.1,
   "sourceFile": "ground_vertical_corrected_gcp_affine_dem.tif"
 }
